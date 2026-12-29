@@ -176,4 +176,4 @@ Color por tecla (`14`, `24`): 128 registros `índice, R, G, B`.
 55 FB  índice  hecha  reposo(u16)  fondo(u16)  lectura(u16)  recorrido(u16)  22
 ```
 
-`hecha` pasa a 1 cuando el recorrido llega casi al fondo. `65` guarda y termina. Las teclas que no se pulsan conservan su calibración anterior (F). Si el programa muere a media calibración, el teclado sigue mudo hasta recibir `65` o desconectarse.
+`hecha` pasa a 1 cuando el recorrido llega casi al fondo. `65` guarda y termina. Las teclas que no se pulsan conservan su calibración anterior (F). Si el programa muere a media calibración, el teclado sigue mudo hasta recibir `65` o desconectarse. Un `65` sin `64` previo solo guarda la calibración que está en uso (F), así que se puede enviar ante la duda.

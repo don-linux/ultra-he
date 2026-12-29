@@ -123,11 +123,15 @@ impl<T: Transport> Keyboard<T> {
 
     /// Empieza a calibrar. El teclado deja de escribir hasta que [`Calibration`] termina.
     pub fn calibrate(&mut self) -> Result<Calibration<'_, T>> {
-        self.ask(&Frame::calibration(self.size(), true)?)?;
-        Ok(Calibration {
+        let start = Frame::calibration(self.size(), true)?;
+        // Antes de preguntar: si se pierde la respuesta, el teclado ya puede haber empezado.
+        // Terminar sin haber empezado solo guarda la calibración que está en uso.
+        let calibration = Calibration {
             keyboard: self,
             open: true,
-        })
+        };
+        calibration.keyboard.ask(&start)?;
+        Ok(calibration)
     }
 }
 

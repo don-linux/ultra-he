@@ -285,6 +285,11 @@ fn calibration_always_gives_the_keyboard_back() {
     assert_matches!(calibration.next(Duration::ZERO), Ok(None));
     drop(calibration);
     assert!(!fake.calibrating, "abandonada a medias");
+
+    // Empezó, pero ninguna de sus respuestas llega.
+    fake.lose = 3;
+    assert_matches!(fake.keyboard().calibrate().err(), Some(Error::Timeout));
+    assert!(!fake.calibrating, "sin respuesta al empezar");
 }
 
 #[test]
