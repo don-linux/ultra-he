@@ -200,7 +200,7 @@ impl AdvancedPage {
                     return;
                 };
                 dks.actions[0] = DksAction { mods, hid };
-                // Sin más cambios, la tecla escribe lo de siempre.
+                // Mantenida de principio a fin: hace lo de siempre hasta que se cambie algo.
                 dks.set_stage(0, 0, Stage::Hold);
                 dks.set_stage(0, 1, Stage::Hold);
                 dks.set_stage(0, 2, Stage::Hold);

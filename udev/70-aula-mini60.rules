@@ -1,4 +1,10 @@
-# Acceso al interfaz de configuración del AULA MINI 60 HE PRO
-# sin ser root. El teclado sigue funcionando como teclado.
-KERNEL=="hidraw*", ATTRS{idVendor}=="0c45", ATTRS{idProduct}=="80a2", TAG+="uaccess", MODE="0660"
-KERNEL=="hidraw*", ATTRS{idVendor}=="0c45", ATTRS{idProduct}=="fefe", TAG+="uaccess", MODE="0660"
+# Permite configurar el AULA MINI 60 HE PRO sin ser root.
+
+# Por cable, solo la interfaz de configuración (02). Las otras son las que llevan lo que se
+# teclea, y ningún programa de la sesión tiene por qué leerlas. Son dos líneas porque el
+# número de interfaz y el del fabricante están en niveles distintos del dispositivo.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c45", ATTRS{idProduct}=="80a2", ENV{HEKIT_CABLE}="1"
+SUBSYSTEM=="hidraw", ENV{HEKIT_CABLE}=="1", ATTRS{bInterfaceNumber}=="02", TAG+="uaccess"
+
+# Del receptor de 2.4 GHz no se ha podido comprobar qué interfaz es la de configuración.
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c45", ATTRS{idProduct}=="fefe", TAG+="uaccess"
