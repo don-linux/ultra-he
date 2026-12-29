@@ -1,785 +1,329 @@
-use std::collections::BTreeMap;
+//! Los archivos que hekit abre: el suyo, que sirve de perfil y de respaldo, y los perfiles
+//! que exporta el driver web de AULA. Ver `docs/PROFILES.md`.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::actuation::{self, Record};
-use crate::board::{Board, Origin};
-use crate::dks::{self, Slot};
 use crate::error::{Error, Result};
-use crate::globals::Globals;
-use crate::info::DeviceInfo;
-use crate::keys::{self, KeyRecord};
-use crate::lighting::{self, Lighting};
-use crate::link::PID_WIRED;
-use crate::macro_store::Event;
-use crate::switches::SwitchChoice;
+use crate::model::{
+    Action, Config, Edits, Layer, Light, MAX_DEAD_ZONE, PER_KEY, RATES, Switch, Table, hid_name,
+    keys, without_factory_fn,
+};
 
-pub const FORMAT: &str = "mini60-config";
-pub const VERSION: u32 = 2;
-pub const HEC_PRODUCT: u64 = 32930;
+const FORMAT: &str = "hekit";
+const VERSION: u32 = 3;
+/// Los `productId` de hec: el del teclado y el de su receptor.
+const PRODUCTS: [u64; 2] = [0x80A2, 0xFEFE];
+const KEYBOARD: &str = "MINI 60 HE PRO";
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+/// Lo que trae un archivo abierto.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Profile {
-    pub format: String,
-    pub version: u32,
-    pub device: DeviceJson,
-    pub system: SystemJson,
-    #[serde(default)]
-    pub lighting: LightJson,
-    #[serde(default)]
-    pub per_key_color: BTreeMap<u16, [u8; 3]>,
-    #[serde(default)]
-    pub actuation: BTreeMap<u16, ActuationJson>,
-    #[serde(default)]
-    pub keys: BTreeMap<u16, KeyJson>,
-    #[serde(default)]
-    pub fn_layer: BTreeMap<u16, KeyJson>,
-    #[serde(default)]
-    pub socd: Vec<PairJson>,
-    #[serde(default)]
-    pub rapid_snap: Vec<PairJson>,
-    #[serde(default)]
-    pub dks: Vec<DksJson>,
-    #[serde(default)]
-    pub macros: Vec<MacroJson>,
-    #[serde(default)]
-    pub vendor_packs: Option<VendorPacks>,
-    /// Tablas crudas. Si vienen, ganan sobre los campos editados.
-    #[serde(default)]
-    pub raw: Option<RawTables>,
-    /// Vista para leer el archivo sin decodificar bytes.
-    #[serde(default)]
-    pub view: Vec<ViewKey>,
+    pub edits: Edits,
+    /// Las teclas con Jade Ultra, si el archivo lo dice.
+    pub jade_ultra: Option<BTreeSet<u8>>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct DeviceJson {
-    pub vid: String,
-    pub pid: String,
+#[derive(Serialize, Deserialize)]
+struct File {
+    format: String,
+    version: u32,
     #[serde(default)]
-    pub firmware: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct SystemJson {
-    pub report_rate: u8,
-    pub sleep_minutes: u8,
-    pub top_dead_cmm: u8,
-    pub bottom_dead_cmm: u8,
-    pub stability: bool,
-    pub auto_calibration: bool,
+    firmware: String,
+    /// Para leerlo una persona. hekit lo escribe y no lo mira.
+    #[serde(default, skip_deserializing)]
+    summary: Vec<String>,
     #[serde(default)]
-    pub raw: Vec<u8>,
+    jade_ultra: BTreeSet<u8>,
+    /// En hexadecimal, sin los ceros del final.
+    tables: BTreeMap<String, String>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct LightJson {
-    pub mode: u8,
-    pub color: [u8; 3],
-    pub color_mode: u8,
-    pub brightness: u8,
-    pub speed: u8,
-    pub direction: u8,
-}
-
-impl Default for LightJson {
-    fn default() -> Self {
-        let light = Lighting::default();
-        Self {
-            mode: light.mode,
-            color: light.color,
-            color_mode: light.color_mode,
-            brightness: light.brightness,
-            speed: light.speed,
-            direction: light.direction,
-        }
+const fn table_key(table: Table) -> &'static str {
+    match table {
+        Table::Globals => "globals",
+        Table::Keys => "keys",
+        Table::Light => "light",
+        Table::Colors => "colors",
+        Table::Macros => "macros",
+        Table::Fn => "fn",
+        Table::Actuation => "actuation",
+        Table::Dks => "dks",
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct ActuationJson {
-    pub switch_profile: String,
-    pub rt: bool,
-    pub actuation_cmm: u16,
-    pub rt_press_cmm: u16,
-    pub rt_release_cmm: u16,
-    #[serde(default)]
-    pub flags: u8,
+fn to_hex(bytes: &[u8]) -> String {
+    let used = bytes
+        .iter()
+        .rposition(|byte| *byte != 0)
+        .map_or(0, |last| last + 1);
+    let mut text = String::with_capacity(used * 2);
+    for byte in &bytes[..used] {
+        // Escribir en un `String` no puede fallar.
+        let _ = write!(text, "{byte:02x}");
+    }
+    text
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct KeyJson {
-    pub page: u8,
-    pub b1: u8,
-    pub b2: u8,
-    pub b3: u8,
+fn from_hex(text: &str) -> Option<Vec<u8>> {
+    let (pairs, []) = text.as_bytes().as_chunks::<2>() else {
+        return None;
+    };
+    pairs
+        .iter()
+        .map(|pair| u8::from_str_radix(str::from_utf8(pair).ok()?, 16).ok())
+        .collect()
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct PairJson {
-    pub a: u16,
-    pub b: u16,
-    #[serde(default)]
-    pub mode: u8,
-    pub hid_a: u8,
-    pub hid_b: u8,
+/// Una línea por tecla cambiada.
+fn summary(config: &Config, jade_ultra: &BTreeSet<u8>) -> Vec<String> {
+    let mut lines = Vec::new();
+    for key in keys() {
+        let actuation = config.actuation(key.index);
+        let mut parts = Vec::new();
+        for (layer, name) in [(Layer::Base, "normal"), (Layer::Fn, "con Fn")] {
+            let action = config.action(layer, key.index);
+            if action != Action::Default {
+                parts.push(format!("{name} «{}»", action.name()));
+            }
+        }
+        if actuation.trip != 0 {
+            parts.push(format!(
+                "actúa a {:.2} mm",
+                f32::from(actuation.trip) / 100.0
+            ));
+        }
+        if actuation.rapid() {
+            parts.push("Rapid Trigger".to_owned());
+        }
+        if actuation.axis != 0 {
+            let switch = if jade_ultra.contains(&key.index) {
+                Switch::JadeUltra
+            } else {
+                Switch::Axis(actuation.axis)
+            };
+            parts.push(format!("switch {}", switch.name()));
+        }
+        if !parts.is_empty() {
+            let name = Action::press(key.hid).name();
+            lines.push(format!("{name}: {}", parts.join(", ")));
+        }
+    }
+    lines
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct DksJson {
-    pub slot: u8,
-    pub press: u8,
-    pub bottom: u8,
-    pub release: u8,
-    pub reset: u8,
-    pub actions: [u8; 4],
-    pub masks: [u8; 4],
+pub fn to_json(config: &Config, jade_ultra: &BTreeSet<u8>, firmware: &str) -> Result<String> {
+    let file = File {
+        format: FORMAT.to_owned(),
+        version: VERSION,
+        firmware: firmware.to_owned(),
+        summary: summary(config, jade_ultra),
+        jade_ultra: jade_ultra.clone(),
+        tables: Table::ALL
+            .into_iter()
+            .map(|table| (table_key(table).to_owned(), to_hex(config.bytes(table))))
+            .collect(),
+    };
+    serde_json::to_string_pretty(&file).map_err(|error| Error::File(error.to_string()))
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct MacroJson {
-    pub events: Vec<EventJson>,
+fn invalid(detail: impl Into<String>) -> Error {
+    Error::File(detail.into())
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-pub struct EventJson {
-    pub delay_ms: u16,
-    pub hid: u8,
-    pub down: bool,
+pub fn parse(text: &str) -> Result<Profile> {
+    let value: Value = serde_json::from_str(text)
+        .map_err(|error| invalid(format!("El archivo no es un JSON válido: {error}.")))?;
+    match value.get("format").and_then(Value::as_str) {
+        Some(FORMAT) => from_file(value),
+        Some("mini60-config" | "hekit-backup") => Err(invalid(
+            "Este archivo es de hekit 1. hekit 2 abre los suyos y los del driver web.",
+        )),
+        Some(_) => Err(invalid("Este archivo no es un perfil del MINI 60 HE PRO.")),
+        None => from_hec(&value),
+    }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
-pub struct RawTables {
-    #[serde(default)]
-    pub globals: Vec<u8>,
-    #[serde(default)]
-    pub actuation: Vec<u8>,
-    #[serde(default)]
-    pub base: Vec<u8>,
-    #[serde(default)]
-    pub fn_layer: Vec<u8>,
-    #[serde(default)]
-    pub dks: Vec<u8>,
-    #[serde(default)]
-    pub macros: Vec<u8>,
-    #[serde(default)]
-    pub light: Vec<u8>,
-    #[serde(default)]
-    pub colors: Vec<u8>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
-pub struct ViewKey {
-    pub index: u16,
-    pub name: String,
-    pub switch: String,
-    pub actuation_mm: String,
-    pub rapid_trigger: bool,
-    pub press_mm: String,
-    pub release_mm: String,
-    pub base: String,
-    pub fn_layer: String,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
-pub struct VendorPacks {
-    #[serde(default)]
-    pub all_fn_pack: Vec<u8>,
-    #[serde(default)]
-    pub all_key_pack: Vec<u8>,
-    #[serde(default)]
-    pub rt_list: Vec<u8>,
-    #[serde(default)]
-    pub all_dks_pack: Vec<u8>,
-    #[serde(default)]
-    pub all_macro_pack: Vec<u8>,
-    #[serde(default)]
-    pub all_color_pack: Vec<u8>,
-    #[serde(default)]
-    pub all_led_pack: Vec<u8>,
-}
-
-pub fn to_profile(board: &Board) -> Result<Profile> {
-    board.validate()?;
-    let mut actuation = BTreeMap::new();
-    for index in 0..actuation::RECORDS {
-        let record = board.actuation[index];
-        actuation.insert(
-            index as u16,
-            ActuationJson {
-                switch_profile: board.choice[index].profile_key(),
-                rt: record.rt_enabled(),
-                actuation_cmm: record.trip,
-                rt_press_cmm: record.rt_press,
-                rt_release_cmm: record.rt_release,
-                flags: record.flags,
-            },
-        );
+fn from_file(value: Value) -> Result<Profile> {
+    let file: File = serde_json::from_value(value)
+        .map_err(|error| invalid(format!("Al perfil le falta algo o está dañado: {error}.")))?;
+    if file.version != VERSION {
+        return Err(invalid(format!(
+            "El perfil es de la versión {} y este hekit abre la {VERSION}.",
+            file.version
+        )));
+    }
+    let mut draft = Draft::default();
+    for table in Table::ALL {
+        let key = table_key(table);
+        let Some(text) = file.tables.get(key) else {
+            continue;
+        };
+        let mut bytes = from_hex(text)
+            .filter(|bytes| bytes.len() <= table.size())
+            .ok_or_else(|| invalid(format!("La tabla «{key}» del perfil está dañada.")))?;
+        bytes.resize(table.size(), 0);
+        draft.put(table, 0, &bytes)?;
     }
     Ok(Profile {
-        format: FORMAT.into(),
-        version: VERSION,
-        device: DeviceJson {
-            vid: format!(
-                "0x{:04X}",
-                board.info.as_ref().map(|info| info.vid).unwrap_or(0x0C45)
-            ),
-            pid: format!(
-                "0x{:04X}",
-                board
-                    .info
-                    .as_ref()
-                    .map(|info| info.pid)
-                    .unwrap_or(PID_WIRED)
-            ),
-            firmware: board
-                .info
-                .as_ref()
-                .map(|info| info.firmware.clone())
-                .unwrap_or_default(),
-        },
-        system: SystemJson {
-            report_rate: board.globals.report_rate(),
-            sleep_minutes: board.globals.sleep_minutes(),
-            top_dead_cmm: board.globals.top_dead_cmm(),
-            bottom_dead_cmm: board.globals.bottom_dead_cmm(),
-            stability: board.globals.stability(),
-            auto_calibration: board.globals.auto_calibration(),
-            raw: board.globals.raw.to_vec(),
-        },
-        lighting: LightJson {
-            mode: board.lighting.mode,
-            color: board.lighting.color,
-            color_mode: board.lighting.color_mode,
-            brightness: board.lighting.brightness,
-            speed: board.lighting.speed,
-            direction: board.lighting.direction,
-        },
-        per_key_color: board
-            .colors
-            .iter()
-            .enumerate()
-            .map(|(i, c)| (i as u16, *c))
-            .collect(),
-        actuation,
-        keys: key_map(&board.base),
-        fn_layer: key_map(&board.fn_layer),
-        socd: Vec::new(),
-        rapid_snap: Vec::new(),
-        dks: board
-            .dks
-            .iter()
-            .enumerate()
-            .filter(|(_, slot)| **slot != Slot::default())
-            .map(|(index, slot)| DksJson {
-                slot: index as u8,
-                press: slot.press,
-                bottom: slot.bottom,
-                release: slot.release,
-                reset: slot.reset,
-                actions: slot.actions,
-                masks: slot.masks,
-            })
-            .collect(),
-        macros: board
-            .macros
-            .iter()
-            .map(|events| MacroJson {
-                events: events
-                    .iter()
-                    .map(|event| EventJson {
-                        delay_ms: event.delay_ms,
-                        hid: event.hid,
-                        down: event.down,
-                    })
-                    .collect(),
-            })
-            .collect(),
-        vendor_packs: Some(VendorPacks {
-            all_fn_pack: keys::fn_write_bytes(&board.fn_layer),
-            all_key_pack: keys::encode_table(&board.base).to_vec(),
-            rt_list: {
-                let table = actuation::encode_table(&board.actuation);
-                let mut padded = table.to_vec();
-                padded.resize(1024, 0);
-                padded
-            },
-            all_dks_pack: dks::encode_table(&board.dks).to_vec(),
-            all_macro_pack: macro_bytes(board)?,
-            all_color_pack: lighting::encode_colors(&board.colors).to_vec(),
-            all_led_pack: board.lighting.encode()?.to_vec(),
-        }),
-        raw: Some(raw_tables(board)?),
-        view: readable(board),
+        edits: draft.finish()?,
+        jade_ultra: Some(file.jade_ultra),
     })
 }
 
-fn raw_tables(board: &Board) -> Result<RawTables> {
-    Ok(RawTables {
-        globals: board.globals.raw.to_vec(),
-        actuation: actuation::encode_table(&board.actuation).to_vec(),
-        base: keys::encode_table(&board.base).to_vec(),
-        fn_layer: keys::fn_write_bytes(&board.fn_layer),
-        dks: dks::encode_table(&board.dks).to_vec(),
-        macros: macro_bytes(board)?,
-        light: board.lighting.encode()?.to_vec(),
-        colors: lighting::encode_colors(&board.colors).to_vec(),
-    })
-}
-
-fn readable(board: &Board) -> Vec<ViewKey> {
-    crate::layout::keys()
-        .into_iter()
-        .map(|key| {
-            let index = key.index as usize;
-            let record = board.actuation[index];
-            ViewKey {
-                index: key.index,
-                name: key.label.to_string(),
-                switch: board.choice[index].label_with(board.default_axis),
-                actuation_mm: actuation::mm_text(record.display_trip()),
-                rapid_trigger: record.rt_enabled(),
-                press_mm: actuation::mm_text(record.rt_press),
-                release_mm: actuation::mm_text(record.rt_release),
-                base: crate::binding::label_of(board.base[index]),
-                fn_layer: crate::binding::label_of(board.fn_layer[index]),
-            }
-        })
-        .collect()
-}
-
-pub fn from_profile(profile: &Profile) -> Result<Board> {
-    if profile.format != FORMAT {
-        return Err(Error::Json(
-            "el archivo no es un perfil mini60-config".into(),
-        ));
-    }
-    if profile.version != 1 && profile.version != VERSION {
-        return Err(Error::Json(format!(
-            "versión {} no soportada",
-            profile.version
-        )));
-    }
-    let pid = parse_id(&profile.device.pid)?;
-    if pid != PID_WIRED {
-        return Err(Error::Json(format!(
-            "product id 0x{pid:04X} no es el MINI 60 HE PRO"
-        )));
-    }
-    let mut board = Board {
-        origin: Origin::File,
-        info: Some(DeviceInfo {
-            vid: parse_id(&profile.device.vid)?,
-            pid,
-            firmware: profile.device.firmware.clone(),
-            battery: 0,
-            axial_model: 0,
-        }),
-        ..Board::default()
-    };
-    if profile.system.raw.len() == crate::globals::TABLE {
-        board.globals = Globals::from_bytes(&profile.system.raw)?;
-    }
-    board.globals.set_report_rate(profile.system.report_rate)?;
-    board
-        .globals
-        .set_sleep_minutes(profile.system.sleep_minutes)?;
-    board.globals.set_top_dead(profile.system.top_dead_cmm)?;
-    board
-        .globals
-        .set_bottom_dead(profile.system.bottom_dead_cmm)?;
-    board.globals.set_stability(profile.system.stability);
-    board
-        .globals
-        .set_auto_calibration(profile.system.auto_calibration);
-    let mut lighting = Lighting {
-        mode: profile.lighting.mode,
-        color: profile.lighting.color,
-        color_mode: profile.lighting.color_mode,
-        brightness: profile.lighting.brightness,
-        speed: profile.lighting.speed,
-        direction: profile.lighting.direction,
-        raw: [0; lighting::BLOCK],
-    };
-    let raw = lighting.encode()?;
-    lighting.raw = raw;
-    board.lighting = lighting;
-    for (index, color) in &profile.per_key_color {
-        if *index < lighting::COLOR_RECORDS as u16 {
-            board.colors[*index as usize] = *color;
-        }
-    }
-    for (index, item) in &profile.actuation {
-        let index = *index as usize;
-        if index >= actuation::RECORDS {
-            return Err(Error::Json(format!("índice de actuación {index}")));
-        }
-        let choice = SwitchChoice::parse_profile(&item.switch_profile)?;
-        board.choice[index] = choice;
-        let record = Record {
-            axis_type: choice.axis_byte(),
-            flags: item.flags,
-            trip: item.actuation_cmm,
-            rt_press: item.rt_press_cmm,
-            rt_release: item.rt_release_cmm,
-        };
-        actuation::validate_record(choice, &record, choice.widest_cap(board.default_axis)?)?;
-        board.actuation[index] = record;
-    }
-    if let Some(raw) = &profile.raw {
-        apply_raw(&mut board, raw)?;
-    }
-    apply_key_map(&mut board.base, &profile.keys)?;
-    apply_key_map(&mut board.fn_layer, &profile.fn_layer)?;
-    for pair in &profile.socd {
-        keys::apply_pair(
-            &mut board.base,
-            pair.a as usize,
-            pair.b as usize,
-            keys::socd(pair.mode, pair.hid_a, pair.hid_b),
-        )?;
-    }
-    for pair in &profile.rapid_snap {
-        keys::apply_pair(
-            &mut board.base,
-            pair.a as usize,
-            pair.b as usize,
-            keys::rapid_snap(pair.hid_a, pair.hid_b),
-        )?;
-    }
-    for item in &profile.dks {
-        dks::check_slot(item.slot)?;
-        let gaps = board.dks[item.slot as usize].gaps;
-        board.dks[item.slot as usize] = Slot {
-            press: item.press,
-            bottom: item.bottom,
-            release: item.release,
-            reset: item.reset,
-            actions: item.actions,
-            masks: item.masks,
-            gaps,
-        };
-    }
-    board.macros = profile
-        .macros
-        .iter()
-        .map(|macro_| {
-            macro_
-                .events
-                .iter()
-                .map(|event| Event {
-                    delay_ms: event.delay_ms,
-                    hid: event.hid,
-                    down: event.down,
-                })
-                .collect()
-        })
-        .collect();
-    if board.raw_macros.is_empty() && !board.macros.is_empty() {
-        board.macros_edited = true;
-    }
-    board.present = crate::board::TableSet::all();
-    validate_file(&board)?;
-    Ok(board)
-}
-
-pub fn parse_document(text: &str) -> Result<Board> {
-    let value: Value =
-        serde_json::from_str(text).map_err(|error| Error::Json(error.to_string()))?;
-    if value.get("format").and_then(Value::as_str) == Some(FORMAT) {
-        let profile: Profile =
-            serde_json::from_value(value).map_err(|error| Error::Json(error.to_string()))?;
-        return from_profile(&profile);
-    }
-    from_hec(&value)
-}
-
-pub fn from_hec(value: &Value) -> Result<Board> {
+fn from_hec(value: &Value) -> Result<Profile> {
     let packs = value
         .as_object()
-        .ok_or_else(|| Error::Json("el perfil no es un objeto".into()))?;
-    if let Some(product) = packs.get("productId") {
-        let Some(product) = product.as_u64() else {
-            return Err(Error::Json("product id no numérico".into()));
+        .ok_or_else(|| invalid("Este archivo no es un perfil."))?;
+    // Otros teclados comparten esos números; los distingue el nombre.
+    let product = packs.get("productId").and_then(Value::as_u64);
+    let name = packs
+        .get("deviceName")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
+    if product.is_some_and(|id| !PRODUCTS.contains(&id))
+        || !(name.is_empty() || name.to_uppercase().contains(KEYBOARD))
+    {
+        return Err(invalid("El perfil es de otro teclado."));
+    }
+    let mut draft = Draft::default();
+    // El tercer dato son los bytes que hacen falta. «allMarcoPack» es la errata de hec.
+    let tables = [
+        (Table::Actuation, "RTlist", 126 * 8),
+        (Table::Keys, "allKeyPack", 126 * 4),
+        (Table::Fn, "allFnPack", 126 * 4),
+        (Table::Dks, "allDksPack", 1024),
+        (Table::Light, "allledPack", 12),
+        (Table::Colors, "allColorPack", 126 * 4),
+        (Table::Macros, "allMarcoPack", 400),
+    ];
+    for (table, name, least) in tables {
+        let Some(pack) = packs.get(name) else {
+            if table == Table::Actuation {
+                return Err(invalid("Este archivo no es un perfil del MINI 60 HE PRO."));
+            }
+            continue;
         };
-        if product != HEC_PRODUCT && product != u64::from(PID_WIRED) {
-            return Err(Error::Json(format!(
-                "product id {product} no es el MINI 60 HE PRO"
-            )));
+        let mut bytes = byte_list(pack)
+            .filter(|bytes| bytes.len() >= least)
+            .ok_or_else(|| invalid(format!("La lista «{name}» del perfil está dañada.")))?;
+        // La última trama de hec rellena más allá del final de la tabla.
+        bytes.truncate(table.size());
+        if table == Table::Macros {
+            bytes.resize(table.size(), 0);
         }
-    }
-    if !packs.contains_key("RTlist") && !packs.contains_key("rt_list") {
-        return Err(Error::Json("el perfil hec no trae RTlist".into()));
-    }
-    let rt = number_array(
-        packs
-            .get("RTlist")
-            .or_else(|| packs.get("rt_list"))
-            .ok_or_else(|| Error::Json("el perfil hec no trae RTlist".into()))?,
-    )?;
-    if rt.len() < actuation::TABLE {
-        return Err(Error::BadLength {
-            what: "RTlist",
-            got: rt.len(),
-            expected: actuation::TABLE,
-        });
-    }
-    let mut present = crate::board::TableSet::none();
-    present.actuation = true;
-    let mut board = Board {
-        origin: Origin::File,
-        ..Board::default()
-    };
-    let ultra = [false; actuation::RECORDS];
-    board.apply_actuation_bytes(&rt[..actuation::TABLE], &ultra)?;
-    if let Some(raw) = packs.get("allFnPack").or_else(|| packs.get("all_fn_pack")) {
-        let bytes = number_array(raw)?;
-        if bytes.len() != keys::FN_BYTES {
-            return Err(Error::BadLength {
-                what: "allFnPack",
-                got: bytes.len(),
-                expected: keys::FN_BYTES,
-            });
-        }
-        board.fn_layer = keys::decode_table(&bytes)?;
-        present.fn_layer = true;
-    }
-    if let Some(raw) = packs
-        .get("allKeyPack")
-        .or_else(|| packs.get("all_key_pack"))
-    {
-        let bytes = number_array(raw)?;
-        if bytes.len() < keys::BASE_READ {
-            return Err(Error::BadLength {
-                what: "allKeyPack",
-                got: bytes.len(),
-                expected: keys::BASE_READ,
-            });
-        }
-        board.base = keys::decode_table(&bytes)?;
-        present.base = true;
-    }
-    if let Some(raw) = packs
-        .get("allDksPack")
-        .or_else(|| packs.get("all_dks_pack"))
-    {
-        let bytes = number_array(raw)?;
-        require_len(&bytes, "allDksPack", dks::TABLE)?;
-        board.dks = dks::decode_table(&bytes)?;
-        present.dks = true;
-    }
-    if let Some(raw) = packs
-        .get("allledPack")
-        .or_else(|| packs.get("all_led_pack"))
-    {
-        let bytes = number_array(raw)?;
-        require_len(&bytes, "allledPack", lighting::BLOCK)?;
-        board.lighting = Lighting::decode(&bytes)?;
-        present.lighting = true;
-    }
-    if let Some(raw) = packs
-        .get("allColorPack")
-        .or_else(|| packs.get("all_color_pack"))
-    {
-        let bytes = number_array(raw)?;
-        require_len(&bytes, "allColorPack", lighting::COLOR_TABLE)?;
-        board.colors = lighting::decode_colors(&bytes)?;
-        present.colors = true;
-    }
-    if let Some(raw) = packs
-        .get("allMacroPack")
-        .or_else(|| packs.get("all_macro_pack"))
-    {
-        let bytes = number_array(raw)?;
-        require_len(&bytes, "allMacroPack", crate::macro_store::DIRECTORY)?;
-        board.raw_macros = bytes;
-        board.macros_edited = false;
-        present.macros = true;
+        draft.put(table, 0, &bytes)?;
     }
     if let Some(zone) = packs.get("zone").and_then(Value::as_object) {
-        if let Some(top) = zone.get("topValue").and_then(Value::as_u64) {
-            let top = u8::try_from(top).map_err(|_| Error::OutOfRange {
-                field: "zona muerta superior",
-                detail: top.to_string(),
-            })?;
-            board.globals.set_top_dead(top)?;
-            present.dead_zone = true;
-        }
-        if let Some(bottom) = zone.get("bottomValue").and_then(Value::as_u64) {
-            let bottom = u8::try_from(bottom).map_err(|_| Error::OutOfRange {
-                field: "zona muerta inferior",
-                detail: bottom.to_string(),
-            })?;
-            board.globals.set_bottom_dead(bottom)?;
-            present.dead_zone = true;
-        }
-    }
-    board.info = Some(DeviceInfo {
-        vid: 0x0C45,
-        pid: PID_WIRED,
-        firmware: String::new(),
-        battery: 0,
-        axial_model: 0,
-    });
-    board.present = present;
-    Ok(board)
-}
-
-fn require_len(bytes: &[u8], what: &'static str, expected: usize) -> Result<()> {
-    if bytes.len() < expected {
-        Err(Error::BadLength {
-            what,
-            got: bytes.len(),
-            expected,
-        })
-    } else {
-        Ok(())
-    }
-}
-
-fn validate_file(board: &Board) -> Result<()> {
-    for (index, record) in board.actuation.iter().enumerate() {
-        let choice = board.choice[index];
-        let max = choice.widest_cap(board.default_axis)?;
-        actuation::validate_record(choice, record, max)?;
-    }
-    Ok(())
-}
-
-fn macro_bytes(board: &Board) -> Result<Vec<u8>> {
-    if board.macros_edited {
-        crate::board::macro_image(board)
-    } else {
-        Ok(board.raw_macros.clone())
-    }
-}
-
-pub fn to_pretty(board: &Board) -> Result<String> {
-    let profile = to_profile(board)?;
-    serde_json::to_string_pretty(&profile).map_err(|error| Error::Json(error.to_string()))
-}
-
-fn key_map(records: &[KeyRecord; keys::SLOTS]) -> BTreeMap<u16, KeyJson> {
-    records
-        .iter()
-        .enumerate()
-        .filter(|(_, record)| !record.is_empty())
-        .map(|(index, record)| {
-            (
-                index as u16,
-                KeyJson {
-                    page: record.page,
-                    b1: record.b1,
-                    b2: record.b2,
-                    b3: record.b3,
-                },
-            )
-        })
-        .collect()
-}
-
-fn apply_key_map(
-    records: &mut [KeyRecord; keys::SLOTS],
-    map: &BTreeMap<u16, KeyJson>,
-) -> Result<()> {
-    for (index, item) in map {
-        let index = *index as usize;
-        if index >= keys::SLOTS {
-            return Err(Error::Json(format!("índice de tecla {index}")));
-        }
-        records[index] = KeyRecord {
-            page: item.page,
-            b1: item.b1,
-            b2: item.b2,
-            b3: item.b3,
-        };
-    }
-    Ok(())
-}
-
-fn parse_id(text: &str) -> Result<u16> {
-    let text = text.trim();
-    let value = if let Some(hex) = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X")) {
-        u16::from_str_radix(hex, 16)
-    } else {
-        text.parse()
-    };
-    value.map_err(|_| Error::Json(format!("id {text}")))
-}
-
-fn apply_raw(board: &mut Board, raw: &RawTables) -> Result<()> {
-    if !raw.globals.is_empty() {
-        require_len(&raw.globals, "tabla global", crate::globals::TABLE)?;
-        board.globals = Globals::from_bytes(&raw.globals)?;
-    }
-    if !raw.actuation.is_empty() {
-        require_len(&raw.actuation, "tabla de actuación", actuation::TABLE)?;
-        let choices = board.choice;
-        board.apply_actuation_bytes(
-            &raw.actuation[..actuation::TABLE],
-            &[false; actuation::RECORDS],
-        )?;
-        for (index, choice) in choices.into_iter().enumerate() {
-            if matches!(choice, SwitchChoice::JadeUltra | SwitchChoice::Default) {
-                board.choice[index] = choice;
+        for (name, at) in [("topValue", 8), ("bottomValue", 9)] {
+            if let Some(depth) = zone.get(name).and_then(Value::as_u64) {
+                let depth = u8::try_from(depth).unwrap_or(MAX_DEAD_ZONE);
+                draft.put(Table::Globals, at, &[depth.min(MAX_DEAD_ZONE)])?;
             }
         }
     }
-    if !raw.base.is_empty() {
-        require_len(&raw.base, "tabla de teclas", keys::BASE_READ)?;
-        board.base = keys::decode_table(&raw.base)?;
-    }
-    if !raw.fn_layer.is_empty() {
-        require_len(&raw.fn_layer, "capa Fn", keys::FN_BYTES)?;
-        board.fn_layer = keys::decode_table(&raw.fn_layer)?;
-    }
-    if !raw.dks.is_empty() {
-        require_len(&raw.dks, "tabla DKS", dks::TABLE)?;
-        board.dks = dks::decode_table(&raw.dks)?;
-    }
-    if !raw.light.is_empty() {
-        require_len(&raw.light, "bloque de luz", lighting::BLOCK)?;
-        board.lighting = Lighting::decode(&raw.light)?;
-    }
-    if !raw.colors.is_empty() {
-        require_len(&raw.colors, "colores por tecla", lighting::COLOR_TABLE)?;
-        board.colors = lighting::decode_colors(&raw.colors)?;
-    }
-    if !raw.macros.is_empty() {
-        require_len(&raw.macros, "macros", crate::macro_store::DIRECTORY)?;
-        board.raw_macros = raw.macros.clone();
-        board.macros_edited = false;
-    }
-    Ok(())
+    draft.repair_hec()?;
+    Ok(Profile {
+        edits: draft.finish()?,
+        jade_ultra: None,
+    })
 }
 
-fn byte_of(item: &Value) -> Result<u8> {
-    let number = item
-        .as_u64()
-        .ok_or_else(|| Error::Json("byte no numérico".into()))?;
-    u8::try_from(number).map_err(|_| Error::Json(format!("byte {number} no cabe")))
-}
-
-fn number_array(value: &Value) -> Result<Vec<u8>> {
-    if let Some(array) = value.as_array() {
-        return array.iter().map(byte_of).collect();
-    }
-    let Some(object) = value.as_object() else {
-        return Err(Error::Json("se esperaba una lista de bytes".into()));
+/// hec guarda los bytes como lista o como objeto `{"0": 1, "1": 2}`. Lo que nunca leyó del
+/// teclado queda en `null`.
+fn byte_list(value: &Value) -> Option<Vec<u8>> {
+    let byte = |value: &Value| match value {
+        Value::Null => Some(0),
+        _ => u8::try_from(value.as_u64()?).ok(),
     };
-    let mut pairs = Vec::with_capacity(object.len());
-    for (key, item) in object {
-        let index: usize = key
-            .parse()
-            .map_err(|_| Error::Json(format!("índice de pack {key}")))?;
-        pairs.push((index, byte_of(item)?));
+    match value {
+        Value::Array(list) => list.iter().map(byte).collect(),
+        Value::Object(object) => {
+            let mut bytes = vec![0; object.len()];
+            for (index, value) in object {
+                *bytes.get_mut(index.parse::<usize>().ok()?)? = byte(value)?;
+            }
+            Some(bytes)
+        }
+        _ => None,
     }
-    pairs.sort_by_key(|(index, _)| *index);
-    let len = pairs.last().map(|(index, _)| index + 1).unwrap_or(0);
-    let mut out = vec![0u8; len];
-    for (index, byte) in pairs {
-        out[index] = byte;
+}
+
+/// Las tablas de un archivo mientras se revisan.
+#[derive(Default)]
+struct Draft {
+    config: Config,
+    ranges: Vec<(Table, usize, usize)>,
+}
+
+impl Draft {
+    fn put(&mut self, table: Table, start: usize, bytes: &[u8]) -> Result<()> {
+        self.config.put(table, start, bytes)?;
+        self.ranges.push((table, start, bytes.len()));
+        Ok(())
     }
-    Ok(out)
+
+    fn has(&self, table: Table) -> bool {
+        self.ranges.iter().any(|(found, ..)| *found == table)
+    }
+
+    fn repair_hec(&mut self) -> Result<()> {
+        for layer in [Layer::Base, Layer::Fn] {
+            for key in keys() {
+                if let Some(action) = self.config.action(layer, key.index).repaired() {
+                    self.config.set_action(layer, key.index, action);
+                }
+            }
+        }
+        // Con el índice rehecho, ninguna macro apunta fuera de la tabla.
+        self.config.set_macros(&self.config.macros())
+    }
+
+    /// Ajusta lo que el teclado recortaría y rechaza lo que le haría daño.
+    fn finish(mut self) -> Result<Edits> {
+        for index in 0..128 {
+            let actuation = self.config.actuation(index);
+            let travel = Switch::Axis(actuation.axis).travel();
+            self.config.set_actuation(index, actuation.clamped(travel));
+        }
+        let mut fn_layer = self.config.bytes(Table::Fn).to_vec();
+        without_factory_fn(0, &mut fn_layer);
+        self.config.put(Table::Fn, 0, &fn_layer)?;
+        if self.has(Table::Light) {
+            let light = self.config.light();
+            if light.effect > PER_KEY {
+                return Err(invalid(
+                    "El perfil pide un efecto de luz que este teclado no tiene.",
+                ));
+            }
+            self.config.set_light(Light {
+                brightness: light.brightness.min(Light::MAX_LEVEL),
+                speed: light.speed.min(Light::MAX_LEVEL),
+                ..light
+            });
+        }
+        if self
+            .ranges
+            .contains(&(Table::Globals, 0, Table::Globals.size()))
+        {
+            let mut settings = self.config.settings();
+            if !RATES.iter().any(|(rate, _)| *rate == settings.rate) {
+                return Err(invalid(
+                    "El perfil pide una tasa de sondeo con la que el teclado dejaría de escribir.",
+                ));
+            }
+            settings.top_dead = settings.top_dead.min(MAX_DEAD_ZONE);
+            settings.bottom_dead = settings.bottom_dead.min(MAX_DEAD_ZONE);
+            self.config.set_settings(settings);
+        }
+        let mut edits = Edits::default();
+        for (table, start, len) in self.ranges {
+            let bytes = self.config.bytes(table)[start..start + len].to_vec();
+            edits.push(table, start, bytes);
+        }
+        Ok(edits)
+    }
 }

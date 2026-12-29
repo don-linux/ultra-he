@@ -1,7 +1,8 @@
 [package]
 name = "hekit"
-version = "1.0.0"
-edition = "2021"
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.101"
 description = "Configurador Linux para el teclado AULA MINI 60 HE PRO"
 license = "MIT"
 publish = false
@@ -13,9 +14,34 @@ hidapi = { version = "2.6.7", default-features = false, features = ["linux-nativ
 eframe = { version = "=0.38.1", default-features = false, features = ["clipboard", "default_fonts", "glow", "wayland", "x11"] }
 rfd = "0.18"
 
+# Sin rutas de la máquina que compila, y optimizado como una sola pieza.
 [profile.release]
-lto = false
+trim-paths = "object"
+lto = "fat"
 codegen-units = 1
+strip = "symbols"
+
+[lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Dibujar pasa de puntos a píxeles y de bytes a decimales, siempre con valores pequeños.
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+# La biblioteca solo la usa este mismo paquete.
+missing_errors_doc = "allow"
+must_use_candidate = "allow"
+too_many_lines = "allow"
+unwrap_used = "warn"
+expect_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
 
 [package.metadata.deb]
 maintainer = "hekit <hekit@localhost>"
