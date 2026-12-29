@@ -62,7 +62,7 @@ hekit X.Y.Z <una o dos frases: de qué va este release>.
 
 Los paquetes de Linux necesitan glibc 2.39 o más nuevo: Ubuntu 24.04, Debian 13, Fedora 40 o posterior.
 
-- **AppImage**, para probarlo sin instalarlo: `chmod +x hekit-vX.Y.Z-x86_64.AppImage` y ejecútalo. La regla udev va dentro; hay que copiarla a mano a `/usr/lib/udev/rules.d/70-hekit.rules` y recargar udev.
+- **AppImage**, para probarlo sin instalarlo: `chmod +x hekit-vX.Y.Z-x86_64.AppImage` y ejecútalo. La regla udev va dentro; hay que copiarla a mano a `/etc/udev/rules.d/70-hekit.rules` y recargar udev.
 - **Debian y Ubuntu:** `sudo apt install ./hekit-vX.Y.Z-x86_64.deb`. Instala la regla udev y la recarga.
 - **Fedora:** `sudo dnf install ./hekit-vX.Y.Z-x86_64.rpm` (openSUSE Tumbleweed: `sudo zypper install` con el mismo archivo). Instala la regla udev y la recarga.
 - **tar.gz:** el binario, el `.desktop`, la licencia y la regla udev. La regla hay que copiarla a mano.

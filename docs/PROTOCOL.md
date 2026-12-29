@@ -80,7 +80,7 @@ hec enseña el eje 6 cuando no reconoce el modelo; el firmware usa el 7. El reco
 | Byte | Contenido |
 | --- | --- |
 | 3 | Minutos hasta la suspensión sin cable; 0 la desactiva (F: `minutos * 600` décimas) |
-| 5 | Tasa: 2 = 500 Hz, 3 = 1 kHz, 4 = 2 kHz, 5 = 4 kHz, 6 = 8 kHz (F). **El 1 no está implementado: el teclado no enviaría nada.** hec ofrece 3, 5 y 6 |
+| 5 | Tasa: 2 = 500 Hz, 3 = 1 kHz, 4 = 2 kHz, 5 = 4 kHz, 6 = 8 kHz (F). **El 1 no está implementado: el teclado no enviaría nada.** hec ofrece 3, 5 y 6. Cambiarla no desconecta el USB (T) |
 | 8 | Zona muerta superior, en centésimas de mm (0–50) |
 | 9 | Zona muerta inferior. Solo actúa por debajo de 3.29 mm: ahí sube la sensibilidad mínima de Rapid Trigger hasta este valor (F) |
 | 11 | Estabilidad: una tecla quieta ignora cambios de menos de 0.10 mm (F) |
@@ -108,9 +108,13 @@ El firmware 1.55 no lee los bytes 4, 6, 7, 10, 12 y 13. La lectura del byte 15 d
 | `0C` | 0, HID A, HID B | Rappy Snappy: gana la más hundida; a más de 3 mm valen las dos | no |
 | `0D` | id de 24 bits | Función del teclado (1–22) | sí |
 
-**Modificadores.** El byte 1 es una máscara: 1 Ctrl, 2 Mayús, 4 Alt, 8 Win, y de `10` a `80` los derechos. hec escribe el código HID (`E0`–`E7`) en ese byte y el firmware 1.55 no lo reconoce: la tecla se queda como estaba. hekit escribe la máscara y, al importar, convierte la forma de hec.
+**Modificadores.** El byte 1 es una máscara: 1 Ctrl, 2 Mayús, 4 Alt, 8 Win, y de `10` a `80` los derechos. Mod-Tap y macros, en cambio, usan el código HID (`E0`–`E7`) (F). hec escribe el código HID (`E0`–`E7`) en ese byte y el firmware 1.55 no lo reconoce: la tecla se queda como estaba. hekit escribe la máscara y, al importar, convierte la forma de hec.
 
 **SOCD**, cuando las dos teclas están pulsadas: 1 gana A, 2 gana B, 3 gana la última, 4 ninguna.
+
+**Funciones del teclado** (`0D`), en `model::action::FUNCTIONS`: 1 restaurar de fábrica, 2–4 Bluetooth, 5 receptor de 2.4 GHz, 6 fila F, 7 batería, 8–10 modo Windows, Mac y Android, 11–17 luz, 18–21 atajos de ventanas, 22 bloquear Win. hekit enseña la 1 donde está (Fn + Esc), pero no deja ponerla en otra tecla. En Fn + Esc hace dos cosas (F, `137C8`): un toque sin cable cambia el byte 15 de los ajustes globales, y mantenerla tres segundos restaura el teclado.
+
+**Capa Fn (F).** La tabla de fábrica tiene 75 registros y es la misma en modo Windows y Mac. F1–F12 (índices 17–28) se pueden cambiar, aunque hec las bloquea; con «Fila F» activa el teclado mira los índices 1–12. La propia tecla Fn (índice 85, HID `AF`) también es un registro: si se le asigna otra cosa, el teclado se queda sin capa Fn, y por eso hekit no lo permite.
 
 **Lectura de Fn.** Por cable, el teclado rellena los registros vacíos con las funciones de fábrica; por el receptor devuelve lo que hay en flash (F). Escribir la tabla leída por cable fijaría esos valores, otra razón para enviar solo lo que cambia.
 
@@ -129,6 +133,10 @@ Recorrido máximo: 3.30 mm en los ejes 1, 2 y 3; 3.40 mm en los demás (F). Los 
 ## DKS (`18`, `28`)
 
 64 ranuras de 16 bytes. Bytes 0–3: los cuatro puntos en décimas de mm (baja, fondo, sube, suelta). Bytes 4–11: cuatro acciones de dos bytes, máscara de modificadores y HID. Bytes 12–15: una máscara por punto; el bit `n` toca la acción `n`, y el bit `n + 4` la mantiene hasta el punto siguiente (F, H).
+
+- Lo mantenido se suelta en el punto siguiente y se vuelve a pulsar si ahí también está mantenido. Las dos cosas pasan en el mismo escaneo, así que el equipo no debería ver el corte (F, sin comprobar en el teclado).
+- Si «sube» no es menos profundo que «fondo», cuenta como «fondo» menos 0.10 mm (F).
+- Volver a tocar fondo sin haber soltado la tecla suelta lo que estaba mantenido en «sube» (F).
 
 ## Macros (`15`, `25`)
 
@@ -154,6 +162,7 @@ El firmware 1.55 no lee los bytes 4–7 ni el 12: el «segundo color» de hec no
 
 - Apagado se escribe 0 y se lee 21.
 - Un color fijo propio se lee como `FF FF FF` multicolor. hec lo pierde así al reconectar.
+- Con multicolor activo también se lee `FF FF FF`, aunque se guardara otro color.
 
 La copia guardada sí se puede leer: `12` con offset `0200` cae en `9800`. hekit la usa para recuperar el color cuando el efecto activo coincide con el guardado.
 
