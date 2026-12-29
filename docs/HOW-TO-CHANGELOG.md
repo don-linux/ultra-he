@@ -24,15 +24,15 @@ Un archivo Markdown por versión, con el nombre del tag:
 
 ```text
 docs/release-notes/
-├── v2.0.0.md
-└── v2.1.0/          # opcional: imágenes para v2.1.0.md
+├── v1.0.0.md
+└── v1.1.0/          # opcional: imágenes para v1.1.0.md
     └── teclado.png
 ```
 
 El workflow publica `docs/release-notes/<tag>.md` tal cual, como descripción del release. Sin ese archivo no hay release. Las notas automáticas de GitHub están apagadas.
 
 Las imágenes viven en una carpeta con el nombre de la versión. Enlázalas a través del tag para que el enlace no se rompa:
-`https://raw.githubusercontent.com/don-linux/ultra-he/v2.1.0/docs/release-notes/v2.1.0/teclado.png`
+`https://raw.githubusercontent.com/don-linux/ultra-he/v1.1.0/docs/release-notes/v1.1.0/teclado.png`
 
 ## Qué va en el archivo
 

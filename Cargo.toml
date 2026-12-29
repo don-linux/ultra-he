@@ -1,6 +1,6 @@
 [package]
 name = "ultra-he"
-version = "2.0.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.101"
 description = "Configurador Linux para el teclado AULA MINI 60 HE PRO"

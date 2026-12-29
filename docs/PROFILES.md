@@ -25,7 +25,7 @@ La calibración no está en el archivo: es de cada teclado.
 
 - Se rechaza una versión distinta, una tabla más larga de lo que cabe, un efecto de luz que no existe y una tasa con la que el teclado dejaría de escribir.
 - Se recortan al máximo permitido la actuación, las zonas muertas, el brillo y la velocidad.
-- Los perfiles de la versión 1, que se llamaba `hekit`, no se abren, y el mensaje lo dice.
+- Los perfiles de `hekit`, como se llamaba antes el programa, no se abren, y el mensaje lo dice.
 
 ## Los del driver web
 

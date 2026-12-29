@@ -140,7 +140,7 @@ pub fn parse(text: &str) -> Result<Profile> {
     match value.get("format").and_then(Value::as_str) {
         Some(FORMAT) => from_file(value),
         Some("mini60-config" | "hekit-backup") => Err(invalid(
-            "Este archivo es de la versión 1, que se llamaba hekit. Ultra HE solo abre los suyos y los del driver web.",
+            "Este archivo es de hekit, la versión anterior del programa. Ultra HE solo abre los suyos y los del driver web.",
         )),
         Some(_) => Err(invalid("Este archivo no es un perfil del MINI 60 HE PRO.")),
         None => from_hec(&value),
