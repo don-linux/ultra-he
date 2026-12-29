@@ -5,3 +5,4 @@ mod fake;
 mod files;
 mod model;
 mod session;
+mod window;

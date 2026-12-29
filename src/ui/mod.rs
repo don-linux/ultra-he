@@ -1,497 +1,574 @@
-mod actuation;
-mod bindings;
-mod keyboard;
-mod lighting;
-mod sync;
+//! La ventana. Las reglas están en `docs/UI.md`.
+
+mod board;
+mod editor;
+mod icons;
+mod legend;
+mod listener;
+mod pages;
+mod theme;
+mod widgets;
+mod worker;
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, channel};
+use std::thread::spawn;
 
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{
+    self, Align, Button, CentralPanel, Context, Frame, Id, Layout, Margin, Modal, Panel,
+    ProgressBar, RichText, Sense, Stroke, Ui, Vec2, ViewportCommand,
+};
 
-use hekit::board::{Board, Origin};
-use hekit::hid::Device;
-use hekit::keys::KeyRecord;
-use hekit::switch_map::SwitchMap;
+use eframe::egui::containers::menu::MenuButton;
 
-const BG: Color32 = Color32::from_rgb(28, 27, 25);
-const PANEL: Color32 = Color32::from_rgb(42, 39, 35);
-const KEY: Color32 = Color32::from_rgb(58, 53, 47);
-const KEY_FN: Color32 = Color32::from_rgb(46, 58, 54);
-const SELECTED: Color32 = Color32::from_rgb(232, 165, 75);
-const TEXT: Color32 = Color32::from_rgb(244, 239, 230);
-const MUTED: Color32 = Color32::from_rgb(176, 166, 150);
-const WARN: Color32 = Color32::from_rgb(214, 92, 78);
+use crate::device::{Keyboard, Link, Transport};
+use crate::error::{Error, Result};
+use crate::storage::{self, Folders};
+use crate::{device, profile};
+use editor::{Editor, Message};
+use icons::Icon;
+use pages::{AdvancedPage, CalibrationPage, KeysPage, MacrosPage, actuation, light, system};
+use worker::{Job, Notice, Worker};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Layer {
-    Base,
-    Fn,
-}
+pub use worker::Source;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tab {
-    Actuation,
-    Fn,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Page {
     Keys,
+    Actuation,
     Advanced,
     Macros,
     Light,
     System,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum IoJob {
-    Idle,
-    Read,
-    Write,
+impl Page {
+    const ALL: [(Self, Icon, &'static str); 6] = [
+        (Self::Keys, Icon::Keyboard, "Teclas"),
+        (Self::Actuation, Icon::Lightning, "Actuación"),
+        (Self::Advanced, Icon::ArrowsLeftRight, "Avanzadas"),
+        (Self::Macros, Icon::Record, "Macros"),
+        (Self::Light, Icon::Lightbulb, "Luz"),
+        (Self::System, Icon::GearSix, "Sistema"),
+    ];
+}
+
+/// Lo que el hilo está haciendo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Busy {
+    Reading,
+    Writing,
+    Calibrating,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Dialog {
+    Discard,
+    Close,
+    Calibrate,
+}
+
+/// Lo que el usuario eligió en el diálogo de archivos, que corre en su propio hilo.
+enum Picked {
+    Open(PathBuf),
+    Save(PathBuf),
 }
 
 pub struct App {
-    board: Board,
-    selected: BTreeSet<u16>,
-    layer: Layer,
-    tab: Tab,
-    status: String,
-    device: Option<Device>,
-    socd_mode: u8,
-    pair_other: u16,
-    hid_code: u8,
-    search: String,
-    capture_key: bool,
-    confirm_write: bool,
-    macro_slot: u8,
-    dks_slot: u8,
-    brush: [u8; 3],
-    switch_map: SwitchMap,
-    io_job: IoJob,
-    /// Frames que se pintan con el aviso antes de que el HID bloquee la ventana.
-    io_delay: u8,
+    editor: Editor,
+    worker: Worker,
+    link: Result<Link>,
+    busy: Option<Busy>,
+    progress: f32,
+    page: Page,
+    dialog: Option<Dialog>,
+    files: Option<Receiver<Picked>>,
+    folders: Folders,
+    /// Las teclas con Jade Ultra que ya están en el disco.
+    stored_jade_ultra: BTreeSet<u8>,
+    closing: bool,
+    keys: KeysPage,
+    advanced: AdvancedPage,
+    macros: MacrosPage,
+    calibration: CalibrationPage,
+}
+
+/// Abre la ventana con el teclado de verdad.
+pub fn run() -> eframe::Result {
+    let folders = match Folders::of_user() {
+        Ok(folders) => folders,
+        Err(error) => return Err(eframe::Error::AppCreation(Box::new(error))),
+    };
+    let icon =
+        eframe::icon_data::from_png_bytes(include_bytes!(concat!(env!("OUT_DIR"), "/icon.png")));
+    let mut viewport = egui::ViewportBuilder::default()
+        .with_title("hekit")
+        // Con este nombre el escritorio busca `hekit.desktop` y su icono.
+        .with_app_id("hekit")
+        .with_inner_size([1180.0, 780.0])
+        .with_min_inner_size([940.0, 620.0]);
+    if let Ok(icon) = icon {
+        viewport = viewport.with_icon(icon);
+    }
+    let options = eframe::NativeOptions {
+        viewport,
+        renderer: eframe::Renderer::Glow,
+        // Al grabar una macro, Ctrl + C son dos teclas y no «copiar».
+        clipboard_shortcuts: false,
+        ..Default::default()
+    };
+    eframe::run_native(
+        "hekit",
+        options,
+        Box::new(move |creation| {
+            let source = Source {
+                find: device::find,
+                open: Keyboard::open,
+            };
+            Ok(Box::new(App::new(&creation.egui_ctx, source, folders)))
+        }),
+    )
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        cc.egui_ctx.set_visuals(egui::Visuals::dark());
-        let (switch_map, status) = match SwitchMap::load() {
-            Ok(map) => (
-                map,
-                "Conecta el MINI 60 HE PRO por cable o por el receptor de 2.4 GHz.".into(),
-            ),
-            Err(error) => (
-                SwitchMap::default(),
-                format!("No se pudo leer el mapa de Jade Ultra: {error}"),
-            ),
-        };
+    pub fn new<F, O, T>(ctx: &Context, source: Source<F, O>, folders: Folders) -> Self
+    where
+        F: Fn() -> Result<Link> + Send + 'static,
+        O: Fn() -> Result<Keyboard<T>> + Send + 'static,
+        T: Transport,
+    {
+        theme::apply(ctx);
+        let waker = ctx.clone();
+        let mut editor = Editor::default();
+        match storage::load_jade_ultra(&folders.switch_map) {
+            Ok(keys) => editor.session.jade_ultra = keys,
+            Err(error) => editor.fail(&error),
+        }
         Self {
-            board: Board::default(),
-            selected: BTreeSet::new(),
-            layer: Layer::Base,
-            tab: Tab::Actuation,
-            status,
-            device: None,
-            socd_mode: 3,
-            pair_other: 51,
-            hid_code: 0x04,
-            search: String::new(),
-            capture_key: false,
-            confirm_write: false,
-            macro_slot: 0,
-            dks_slot: 0,
-            brush: [255, 255, 255],
-            switch_map,
-            io_job: IoJob::Idle,
-            io_delay: 0,
+            stored_jade_ultra: editor.session.jade_ultra.clone(),
+            editor,
+            worker: Worker::start(source, folders.backups.clone(), move || {
+                waker.request_repaint();
+            }),
+            folders,
+            link: Err(Error::NoKeyboard),
+            busy: None,
+            progress: 0.0,
+            page: Page::Keys,
+            dialog: None,
+            files: None,
+            closing: false,
+            keys: KeysPage::default(),
+            advanced: AdvancedPage::default(),
+            macros: MacrosPage::default(),
+            calibration: CalibrationPage::default(),
         }
     }
 
-    fn flush_io(&mut self, ctx: &egui::Context) {
-        if self.io_job == IoJob::Idle {
+    fn start(&mut self, busy: Busy, job: Job) {
+        self.busy = Some(busy);
+        self.progress = 0.0;
+        self.worker.send(job);
+    }
+
+    fn read(&mut self) {
+        self.start(Busy::Reading, Job::Read);
+    }
+
+    fn write(&mut self) {
+        self.editor.listener.stop();
+        let job = Job::Write {
+            edits: self.editor.session.edits(),
+            jade_ultra: self.editor.session.jade_ultra.clone(),
+        };
+        self.start(Busy::Writing, job);
+    }
+
+    /// Atiende lo que ha llegado del hilo.
+    fn listen(&mut self) {
+        while let Some(notice) = self.worker.next() {
+            match notice {
+                Notice::Link(link) => {
+                    let arrived = link.is_ok();
+                    self.link = link;
+                    if arrived && self.busy.is_none() {
+                        self.read();
+                    }
+                }
+                Notice::Progress(progress) => self.progress = progress,
+                Notice::Read(read) => {
+                    self.busy = None;
+                    // Lo que falte por escribir se conserva encima de lo leído.
+                    let loaded = read.and_then(|now| self.editor.session.loaded(now, true));
+                    match loaded {
+                        Ok(()) => self.after_read(),
+                        Err(error) => self.editor.fail(&error),
+                    }
+                }
+                Notice::Written(Ok(now)) => {
+                    self.busy = None;
+                    match self.editor.session.loaded(now, false) {
+                        Ok(()) => {
+                            self.editor.message =
+                                Some(Message::Good("Guardado en el teclado.".to_owned()));
+                        }
+                        Err(error) => self.editor.fail(&error),
+                    }
+                }
+                Notice::Written(Err(error)) => {
+                    self.busy = None;
+                    self.editor.fail(&error);
+                }
+                Notice::CalibrationStarted => {}
+                Notice::Travel(travel) => self.calibration.report(travel),
+                Notice::CalibrationEnded(ended) => {
+                    self.busy = None;
+                    match ended {
+                        Ok(()) => {
+                            self.editor.message =
+                                Some(Message::Good("Calibración guardada.".to_owned()));
+                        }
+                        Err(error) => self.editor.fail(&error),
+                    }
+                }
+            }
+        }
+    }
+
+    fn after_read(&mut self) {
+        let repaired = self.editor.session.repair();
+        // Un error anterior sigue a la vista: quizá explica por qué se volvió a leer.
+        if repaired > 0 {
+            self.editor.message = Some(Message::Info(format!(
+                "{repaired} teclas tenían modificadores que el driver web guardó mal. Están corregidas: falta escribirlas."
+            )));
+        } else if !matches!(self.editor.message, Some(Message::Error(_))) {
+            self.editor.message = None;
+        }
+    }
+
+    fn open(&mut self, path: &std::path::Path) -> Result<()> {
+        let profile = profile::parse(&storage::read(path)?)?;
+        self.editor.session.open(profile)?;
+        self.editor.session.repair();
+        let name = path.file_name().unwrap_or_default().display();
+        self.editor.message = Some(Message::Info(format!(
+            "{name} abierto. Pulsa «Escribir» para llevarlo al teclado."
+        )));
+        Ok(())
+    }
+
+    fn save(&mut self, path: &std::path::Path) -> Result<()> {
+        storage::save(path, &self.editor.session.to_json()?)?;
+        self.editor.message = Some(Message::Good(format!("Guardado en {}.", path.display())));
+        Ok(())
+    }
+
+    /// Pide un archivo sin parar la ventana.
+    fn pick(&mut self, ctx: &Context, folder: Option<PathBuf>, save: bool) {
+        let (sender, receiver) = channel();
+        self.files = Some(receiver);
+        let ctx = ctx.clone();
+        spawn(move || {
+            let mut dialog = rfd::FileDialog::new().add_filter("Perfil", &["json"]);
+            if let Some(folder) = folder {
+                dialog = dialog.set_directory(folder);
+            }
+            let picked = if save {
+                let path = dialog.set_file_name("mini60.json").save_file();
+                path.map(|mut path| {
+                    if path.extension().is_none() {
+                        path.set_extension("json");
+                    }
+                    Picked::Save(path)
+                })
+            } else {
+                dialog.pick_file().map(Picked::Open)
+            };
+            if let Some(picked) = picked {
+                // Si la ventana ya se cerró, no hay nada que abrir ni guardar.
+                let _ = sender.send(picked);
+                ctx.request_repaint();
+            }
+        });
+    }
+
+    fn picked(&mut self) {
+        let Some(picked) = self.files.as_ref().and_then(|files| files.try_recv().ok()) else {
             return;
-        }
-        if self.io_delay > 0 {
-            self.io_delay -= 1;
-            ctx.request_repaint();
-            return;
-        }
-        let job = self.io_job;
-        self.io_job = IoJob::Idle;
-        match job {
-            IoJob::Idle => {}
-            IoJob::Read => sync::read_device(self),
-            IoJob::Write => sync::write_device(self),
+        };
+        self.files = None;
+        let result = match picked {
+            Picked::Open(path) => self.open(&path),
+            Picked::Save(path) => self.save(&path),
+        };
+        if let Err(error) = result {
+            self.editor.fail(&error);
         }
     }
 
-    fn arm_io(&mut self, ctx: &egui::Context, job: IoJob, status: &str) {
-        self.status = status.into();
-        self.io_job = job;
-        self.io_delay = 1;
-        ctx.request_repaint();
+    fn bar(&mut self, ui: &mut Ui) {
+        ui.horizontal_centered(|ui| {
+            let (color, status) = match (&self.link, self.editor.session.saved()) {
+                (Ok(link), Some(saved)) => {
+                    let mut status =
+                        format!("{} · firmware {}", link.name(), saved.identity.firmware);
+                    if let Some(battery) = saved.identity.battery {
+                        status = format!("{status} · batería {battery} %");
+                    }
+                    (theme::GOOD, status)
+                }
+                (Ok(link), None) => (theme::WARNING, link.name().to_owned()),
+                (Err(Error::NoKeyboard), _) => (theme::MUTED, "Sin teclado".to_owned()),
+                (Err(_), _) => (theme::ERROR, "No disponible".to_owned()),
+            };
+            ui.label(RichText::new("MINI 60 HE PRO").size(15.0));
+            let (dot, _) = ui.allocate_exact_size(Vec2::splat(8.0), Sense::hover());
+            ui.painter().circle_filled(dot.center(), 4.0, color);
+            ui.label(RichText::new(status).color(theme::MUTED));
+
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let changes = self.editor.session.edits();
+                let count: usize = changes.count().iter().map(|(_, count)| count).sum();
+                let ready = self.busy.is_none() && self.link.is_ok();
+                let text = match count {
+                    0 => "Escribir".to_owned(),
+                    count => format!("Escribir ({count})"),
+                };
+                let write = widgets::primary(ui, ready && count > 0, Icon::DownloadSimple, &text);
+                if count > 0 {
+                    let tables: Vec<&str> =
+                        changes.tables().map(crate::model::Table::name).collect();
+                    write.clone().on_hover_text(format!(
+                        "Cambia {}. Antes se guarda un respaldo.",
+                        tables.join(", ")
+                    ));
+                }
+                if write.clicked() {
+                    self.write();
+                }
+                ui.add_enabled_ui(self.busy.is_none() && count > 0, |ui| {
+                    if widgets::button(ui, Icon::ArrowUUpLeft, "Descartar").clicked() {
+                        self.dialog = Some(Dialog::Discard);
+                    }
+                });
+                ui.add_enabled_ui(ready, |ui| {
+                    let read = widgets::button(ui, Icon::ArrowClockwise, "Leer");
+                    if read
+                        .on_hover_text("Lee otra vez el teclado. No toca tus cambios.")
+                        .clicked()
+                    {
+                        self.read();
+                    }
+                });
+                ui.add_enabled_ui(self.busy.is_none(), |ui| self.profile_menu(ui));
+            });
+        });
     }
 
-    fn selected_indexes(&self) -> Vec<usize> {
-        self.selected.iter().map(|index| *index as usize).collect()
+    fn profile_menu(&mut self, ui: &mut Ui) {
+        let title = (Icon::FolderOpen.image(ui.ctx(), theme::TEXT), "Perfil");
+        MenuButton::from_button(Button::new(title)).ui(ui, |ui| {
+            let ctx = ui.ctx().clone();
+            if ui.button("Abrir…").clicked() {
+                self.pick(&ctx, None, false);
+            }
+            if ui.button("Guardar como…").clicked() {
+                self.pick(&ctx, None, true);
+            }
+            ui.separator();
+            if ui.button("Abrir un respaldo…").clicked() {
+                self.pick(&ctx, Some(self.folders.backups.clone()), false);
+            }
+        });
     }
 
-    fn apply_selected(&mut self, mut op: impl FnMut(&mut Board, usize) -> hekit::Result<()>) {
-        let targets = self.selected_indexes();
-        for target in targets {
-            if let Err(error) = op(&mut self.board, target) {
-                self.status = error.to_string();
+    fn navigation(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        for (page, icon, name) in Page::ALL {
+            let selected = self.page == page;
+            let color = if selected { theme::TEXT } else { theme::MUTED };
+            let button = Button::selectable(
+                selected,
+                (
+                    icon.image(ui.ctx(), color),
+                    RichText::new(name).color(color),
+                ),
+            )
+            .min_size(Vec2::new(ui.available_width(), 36.0));
+            if ui.add(button).clicked() && !selected {
+                self.editor.listener.stop();
+                self.page = page;
+            }
+        }
+    }
+
+    fn status(&self, ui: &mut Ui) {
+        ui.horizontal_centered(|ui| {
+            if let Some(busy) = self.busy {
+                let name = match busy {
+                    Busy::Reading => "Leyendo el teclado…",
+                    Busy::Writing => "Escribiendo. No lo desconectes…",
+                    Busy::Calibrating => "Calibrando…",
+                };
+                ui.label(name);
+                if busy != Busy::Calibrating {
+                    ui.add(
+                        ProgressBar::new(self.progress)
+                            .desired_width(220.0)
+                            .desired_height(8.0),
+                    );
+                }
                 return;
             }
+            let (icon, color, text) = match (&self.editor.message, &self.link) {
+                (Some(Message::Error(text)), _) => (Icon::Warning, theme::ERROR, text.clone()),
+                (Some(Message::Good(text)), _) => (Icon::Check, theme::GOOD, text.clone()),
+                (Some(Message::Info(text)), _) => (Icon::Info, theme::ACCENT, text.clone()),
+                (None, Err(error)) => (Icon::Plugs, theme::MUTED, error.to_string()),
+                (None, Ok(_)) => return,
+            };
+            ui.add(icon.image(ui.ctx(), color));
+            ui.label(text);
+        });
+    }
+
+    fn page(&mut self, ui: &mut Ui) {
+        if self.busy == Some(Busy::Calibrating) {
+            if self.calibration.show(ui) {
+                self.worker.send(Job::EndCalibration);
+            }
+            return;
+        }
+        // Lo que se cambiara a media lectura o escritura se perdería al terminar.
+        let enabled = self.busy.is_none();
+        ui.add_enabled_ui(enabled, |ui| match self.page {
+            Page::Keys => self.keys.show(ui, &mut self.editor),
+            Page::Actuation => actuation::show(ui, &mut self.editor),
+            Page::Advanced => self.advanced.show(ui, &mut self.editor),
+            Page::Macros => self.macros.show(ui, &mut self.editor),
+            Page::Light => light::show(ui, &mut self.editor),
+            Page::System => {
+                let link = self.link.as_ref().ok().copied();
+                if system::show(ui, &mut self.editor, link, &self.folders.backups) {
+                    self.dialog = Some(Dialog::Calibrate);
+                }
+            }
+        });
+    }
+
+    fn dialog(&mut self, ctx: &Context) {
+        let Some(dialog) = self.dialog else { return };
+        let (title, text, action) = match dialog {
+            Dialog::Discard => (
+                "¿Descartar los cambios?",
+                "Vuelve a lo que hay en el teclado. Lo que no hayas escrito o guardado en un perfil se pierde.",
+                "Descartar",
+            ),
+            Dialog::Close => (
+                "¿Cerrar sin escribir?",
+                "Hay cambios que no están en el teclado y se van a perder.",
+                "Cerrar",
+            ),
+            Dialog::Calibrate => (
+                "¿Empezar a calibrar?",
+                "El teclado deja de escribir hasta que termines, así que ten el ratón a mano. La calibración anterior de las teclas que pulses se reemplaza y no está en los respaldos. Si hekit se cerrara de golpe, desconecta el teclado y vuelve a conectarlo.",
+                "Empezar",
+            ),
+        };
+        let modal = Modal::new(Id::unique("dialog")).show(ctx, |ui| {
+            ui.set_width(400.0);
+            ui.heading(title);
+            ui.add(egui::Label::new(text).wrap());
+            ui.add_space(8.0);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let accepted = widgets::primary(ui, true, Icon::Check, action).clicked();
+                let cancelled = ui.button("Cancelar").clicked();
+                (accepted, cancelled)
+            })
+            .inner
+        });
+        let (accepted, cancelled) = modal.inner;
+        if accepted {
+            self.dialog = None;
+            match dialog {
+                Dialog::Discard => {
+                    self.editor.session.discard();
+                    self.editor.message = None;
+                }
+                Dialog::Close => {
+                    self.closing = true;
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                }
+                Dialog::Calibrate => {
+                    self.calibration = CalibrationPage::default();
+                    self.start(Busy::Calibrating, Job::Calibrate);
+                }
+            }
+        } else if cancelled || modal.should_close() {
+            self.dialog = None;
+        }
+    }
+
+    /// Las teclas con Jade Ultra no caben en el teclado: se guardan en el disco al cambiarlas.
+    fn store_jade_ultra(&mut self) {
+        let current = &self.editor.session.jade_ultra;
+        if *current == self.stored_jade_ultra {
+            return;
+        }
+        self.stored_jade_ultra.clone_from(current);
+        if let Err(error) = storage::save_jade_ultra(&self.folders.switch_map, current) {
+            self.editor.fail(&error);
+        }
+    }
+
+    /// Todo lo que se dibuja, sin nada de `eframe`: así también lo usan los tests.
+    pub fn draw(&mut self, ui: &mut Ui) {
+        self.listen();
+        self.picked();
+        let pad = |x, y| {
+            Frame::new()
+                .fill(theme::BACKGROUND)
+                .inner_margin(Margin::symmetric(x, y))
+        };
+        Panel::top("bar")
+            .exact_size(52.0)
+            .frame(pad(14, 8).fill(theme::SURFACE))
+            .show(ui, |ui| self.bar(ui));
+        Panel::bottom("status")
+            .exact_size(36.0)
+            .frame(pad(14, 4).fill(theme::SURFACE))
+            .show(ui, |ui| self.status(ui));
+        if self.busy != Some(Busy::Calibrating) {
+            Panel::left("navigation")
+                .exact_size(150.0)
+                .resizable(false)
+                .frame(pad(8, 12).stroke(Stroke::NONE))
+                .show(ui, |ui| self.navigation(ui));
+        }
+        CentralPanel::default()
+            .frame(pad(16, 12))
+            .show(ui, |ui| self.page(ui));
+        let ctx = ui.ctx().clone();
+        self.dialog(&ctx);
+        self.store_jade_ultra();
+        if ctx.input(|input| input.viewport().close_requested())
+            && !self.closing
+            && !self.editor.session.edits().is_empty()
+        {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            self.dialog = Some(Dialog::Close);
         }
     }
 }
 
 impl eframe::App for App {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        self.flush_io(ui.ctx());
-        egui::Panel::top("bar").show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new("hekit").strong().color(SELECTED));
-                ui.label(RichText::new("MINI 60 HE PRO").color(TEXT));
-                if ui.button("Conectar").clicked() {
-                    sync::connect(self);
-                }
-                if ui.button("Leer").clicked() {
-                    self.arm_io(ui.ctx(), IoJob::Read, "Leyendo el teclado…");
-                }
-                if ui.button("Escribir").clicked() {
-                    self.confirm_write = true;
-                }
-                if ui.button("Exportar JSON").clicked() {
-                    sync::export_json(self);
-                }
-                if ui.button("Importar JSON").clicked() {
-                    sync::import_json(self);
-                }
-                if ui.button("Restaurar respaldo").clicked() {
-                    sync::restore_backup(self);
-                }
-            });
-            ui.label(RichText::new(&self.status).color(MUTED).size(13.0));
-        });
-        egui::Panel::right("controls")
-            .resizable(true)
-            .default_size(380.0)
-            .min_size(300.0)
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| self.side_panel(ui));
-            });
-        egui::CentralPanel::default().show(ui, |ui| {
-            ui.visuals_mut().panel_fill = BG;
-            keyboard::paint(self, ui);
-        });
-        sync::confirm(self, ui.ctx());
-    }
-}
-
-impl App {
-    fn side_panel(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
-            for (tab, label) in [
-                (Tab::Actuation, "Actuación"),
-                (Tab::Fn, "Capa Fn"),
-                (Tab::Keys, "Teclas"),
-                (Tab::Advanced, "Avanzadas"),
-                (Tab::Macros, "Macros"),
-                (Tab::Light, "Iluminación"),
-                (Tab::System, "Sistema"),
-            ] {
-                ui.selectable_value(&mut self.tab, tab, label);
-            }
-        });
-        ui.separator();
-        ui.label("El dibujo está a la izquierda. Shift suma teclas.");
-        match self.tab {
-            Tab::Actuation => actuation::tab(self, ui),
-            Tab::Fn => bindings::tab(self, ui, true),
-            Tab::Keys => bindings::tab(self, ui, false),
-            Tab::Advanced => self.advanced_tab(ui),
-            Tab::Macros => self.macro_tab(ui),
-            Tab::Light => lighting::tab(self, ui),
-            Tab::System => self.system_tab(ui),
-        }
-        ui.add_space(8.0);
-        let origin = match self.board.origin {
-            Origin::Empty => "Borrador local, todavía no leído del teclado",
-            Origin::Device => "Leído del teclado",
-            Origin::File => "Cargado desde un archivo",
-        };
-        ui.label(RichText::new(origin).small().color(MUTED));
+    fn raw_input_hook(&mut self, _ctx: &Context, input: &mut egui::RawInput) {
+        self.editor.listener.filter(input);
     }
 
-    fn advanced_tab(&mut self, ui: &mut egui::Ui) {
-        ui.label("SOCD y rapid snap se escriben en las dos teclas. Un solo lado se rechaza.");
-        ui.add(egui::DragValue::new(&mut self.pair_other).prefix("otra tecla, índice "));
-        ui.add(egui::Slider::new(&mut self.socd_mode, 1..=4).text("modo SOCD (1, 2, 3 o 4)"));
-        if ui.button("Crear par SOCD").clicked() {
-            self.write_pair(true);
-        }
-        if ui.button("Crear rapid snap").clicked() {
-            self.write_pair(false);
-        }
-        if ui.button("Borrar el par").clicked() {
-            let Some(first) = self.selected.iter().next().copied() else {
-                self.status = "Selecciona una tecla del par.".into();
-                return;
-            };
-            if self.layer == Layer::Fn
-                && (hekit::binding::fn_locked(first) || hekit::binding::fn_locked(self.pair_other))
-            {
-                self.status = "F1 a F12 de la capa Fn son fijas.".into();
-                return;
-            }
-            let table = if self.layer == Layer::Fn {
-                &mut self.board.fn_layer
-            } else {
-                &mut self.board.base
-            };
-            match hekit::keys::clear_pair(table, first as usize, self.pair_other as usize) {
-                Ok(()) => self.status = "Par borrado en las dos teclas.".into(),
-                Err(error) => self.status = error.to_string(),
-            }
-        }
-        ui.separator();
-        ui.label("DKS usa décimas de milímetro: 1.6 mm se guarda como 16, no como 160.");
-        let mut slot = self.dks_slot;
-        if ui
-            .add(
-                egui::DragValue::new(&mut slot)
-                    .range(0..=62)
-                    .prefix("ranura "),
-            )
-            .changed()
-        {
-            self.dks_slot = slot;
-        }
-        if ui.button("Asignar esta ranura DKS").clicked() {
-            match hekit::keys::dks_bind(self.dks_slot) {
-                Ok(record) => self.fill_selected(record),
-                Err(error) => self.status = error.to_string(),
-            }
-        }
-        self.edit_dks(ui);
-        ui.label("Mod-tap y toggle guardan el byte de retardo sin convertirlo.");
-        if ui
-            .button("Mod-tap: toque Escape, mantener Control")
-            .clicked()
-        {
-            self.fill_selected(hekit::keys::mod_tap(0x29, 0xE0, 0x19));
-        }
-        if ui.button("Toggle en la tecla seleccionada").clicked() {
-            let hid = self
-                .selected
-                .iter()
-                .next()
-                .and_then(|index| hekit::layout::find(*index))
-                .map(|key| key.hid)
-                .unwrap_or(self.hid_code);
-            self.fill_selected(hekit::keys::toggle(hid));
-        }
-    }
-
-    fn active_dks_slot(&self) -> u8 {
-        if let Some(index) = self.selected.iter().next() {
-            let table = if self.layer == Layer::Fn {
-                &self.board.fn_layer
-            } else {
-                &self.board.base
-            };
-            let record = table[usize::from(*index)];
-            if record.page == 8 && record.b1 < 63 {
-                return record.b1;
-            }
-        }
-        self.dks_slot
-    }
-
-    fn edit_dks(&mut self, ui: &mut egui::Ui) {
-        let slot = usize::from(self.active_dks_slot());
-        ui.label(format!("Puntos y acciones de la ranura {slot}."));
-        let labels = ["presión", "fondo", "liberación", "reposo"];
-        let mut points = [
-            self.board.dks[slot].press,
-            self.board.dks[slot].bottom,
-            self.board.dks[slot].release,
-            self.board.dks[slot].reset,
-        ];
-        let mut actions = self.board.dks[slot].actions;
-        for (label, point) in labels.iter().zip(points.iter_mut()) {
-            ui.add(egui::DragValue::new(point).range(0..=255).prefix(*label));
-        }
-        for (index, action) in actions.iter_mut().enumerate() {
-            ui.add(
-                egui::DragValue::new(action)
-                    .range(0..=255)
-                    .prefix(format!("acción {} ", index + 1)),
-            );
-        }
-        if points
-            != [
-                self.board.dks[slot].press,
-                self.board.dks[slot].bottom,
-                self.board.dks[slot].release,
-                self.board.dks[slot].reset,
-            ]
-            || actions != self.board.dks[slot].actions
-        {
-            self.board.dks[slot].press = points[0];
-            self.board.dks[slot].bottom = points[1];
-            self.board.dks[slot].release = points[2];
-            self.board.dks[slot].reset = points[3];
-            self.board.dks[slot].actions = actions;
-        }
-    }
-
-    fn macro_tab(&mut self, ui: &mut egui::Ui) {
-        ui.label("Una macro de ejemplo: A abajo, espera, A arriba. El retardo máximo es 65535 ms.");
-        if ui.button("Añadir macro de la tecla A").clicked() {
-            self.board.macros.push(vec![
-                hekit::macro_store::Event {
-                    delay_ms: 10,
-                    hid: 0x04,
-                    down: true,
-                },
-                hekit::macro_store::Event {
-                    delay_ms: 10,
-                    hid: 0x04,
-                    down: false,
-                },
-            ]);
-            self.board.macros_edited = true;
-            self.status = format!(
-                "Macro {} lista. Enlázala desde Capa Fn o Teclas.",
-                self.board.macros.len() - 1
-            );
-        }
-        ui.label(format!(
-            "{} macros editadas en este perfil.",
-            self.board.macros.len()
-        ));
-        if !self.board.raw_macros.is_empty() && !self.board.macros_edited {
-            ui.label("Hay macros leídas del teclado. Se conservan al escribir mientras no pulses el botón de arriba.");
-        }
-    }
-
-    fn system_tab(&mut self, ui: &mut egui::Ui) {
-        let mut rate = self.board.globals.report_rate();
-        let mut sleep = self.board.globals.sleep_minutes();
-        let mut top = self.board.globals.top_dead_cmm();
-        let mut bottom = self.board.globals.bottom_dead_cmm();
-        let rate_edit = ui
-            .add(
-                egui::Slider::new(&mut rate, 0..=6)
-                    .clamping(egui::SliderClamping::Edits)
-                    .text("Tasa 0=125 Hz … 6=8 kHz"),
-            )
-            .changed();
-        let sleep_edit = ui
-            .add(
-                egui::Slider::new(&mut sleep, 0..=30)
-                    .clamping(egui::SliderClamping::Edits)
-                    .text("Suspensión (minutos)"),
-            )
-            .changed();
-        let top_edit = ui
-            .add(
-                egui::Slider::new(&mut top, 0..=50)
-                    .clamping(egui::SliderClamping::Edits)
-                    .text("Zona muerta superior (0.00–0.50 mm)"),
-            )
-            .changed();
-        let bottom_edit = ui
-            .add(
-                egui::Slider::new(&mut bottom, 0..=50)
-                    .clamping(egui::SliderClamping::Edits)
-                    .text("Zona muerta inferior (0.00–0.50 mm)"),
-            )
-            .changed();
-        if rate_edit {
-            if let Err(error) = self.board.globals.set_report_rate(rate) {
-                self.status = error.to_string();
-            }
-        }
-        if sleep_edit {
-            if let Err(error) = self.board.globals.set_sleep_minutes(sleep) {
-                self.status = error.to_string();
-            }
-        }
-        if top_edit {
-            if let Err(error) = self.board.globals.set_top_dead(top) {
-                self.status = error.to_string();
-            }
-        }
-        if bottom_edit {
-            if let Err(error) = self.board.globals.set_bottom_dead(bottom) {
-                self.status = error.to_string();
-            }
-        }
-        let mut stability = self.board.globals.stability();
-        let mut adaptive = self.board.globals.auto_calibration();
-        if ui.checkbox(&mut stability, "Estabilidad").changed() {
-            self.board.globals.set_stability(stability);
-        }
-        if ui
-            .checkbox(&mut adaptive, "Calibración adaptativa")
-            .changed()
-        {
-            self.board.globals.set_auto_calibration(adaptive);
-        }
-        ui.label("Cambiar de eje pide recalibrar en el driver oficial. Mientras hekit no tiene ese asistente, deja activa la calibración adaptativa. La calibración que borra la guardada no está en esta app.");
-    }
-
-    fn fill_selected(&mut self, record: KeyRecord) {
-        let layer = self.layer;
-        let targets = self.selected_indexes();
-        for target in targets {
-            if target >= 126 {
-                continue;
-            }
-            if layer == Layer::Fn && hekit::binding::fn_locked(target as u16) {
-                self.status = "F1 a F12 de la capa Fn son fijas.".into();
-                continue;
-            }
-            if layer == Layer::Fn {
-                self.board.fn_layer[target] = record;
-            } else {
-                self.board.base[target] = record;
-            }
-        }
-    }
-
-    fn write_pair(&mut self, socd: bool) {
-        let Some(first) = self.selected.iter().next().copied() else {
-            self.status = "Selecciona la primera tecla del par.".into();
-            return;
-        };
-        let Some(first_key) = hekit::layout::find(first) else {
-            self.status = "La primera tecla no está en el dibujo.".into();
-            return;
-        };
-        let Some(second_key) = hekit::layout::find(self.pair_other) else {
-            self.status = "La otra tecla no está en el dibujo.".into();
-            return;
-        };
-        if self.layer == Layer::Fn
-            && (hekit::binding::fn_locked(first) || hekit::binding::fn_locked(self.pair_other))
-        {
-            self.status = "F1 a F12 de la capa Fn son fijas.".into();
-            return;
-        }
-        let record = if socd {
-            hekit::keys::socd(self.socd_mode, first_key.hid, second_key.hid)
-        } else {
-            hekit::keys::rapid_snap(first_key.hid, second_key.hid)
-        };
-        let table = if self.layer == Layer::Fn {
-            &mut self.board.fn_layer
-        } else {
-            &mut self.board.base
-        };
-        match hekit::keys::apply_pair(table, first as usize, self.pair_other as usize, record) {
-            Ok(()) => self.status = "Par escrito en las dos teclas.".into(),
-            Err(error) => self.status = error.to_string(),
-        }
+    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+        self.draw(ui);
     }
 }

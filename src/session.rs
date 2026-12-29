@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use crate::device::Snapshot;
 use crate::error::Result;
-use crate::model::{Config, Edits, Switch, keys};
+use crate::model::{Action, Config, Edits, FN_KEY, Key, Layer, Switch, factory_action, keys};
 use crate::profile::{self, Profile};
 
 #[derive(Default)]
@@ -92,10 +92,48 @@ impl Session {
         }
     }
 
+    /// Asigna una acción a una tecla. Si formaba pareja con otra, la pareja se deshace.
+    pub fn assign(&mut self, layer: Layer, key: &Key, action: Action) {
+        let config = &mut self.config;
+        // Lo que ya hace de fábrica se guarda vacío: así no gasta una escritura.
+        let action = if action == factory_action(layer, key) {
+            Action::Default
+        } else {
+            action
+        };
+        // Con otra cosa en la tecla Fn, el teclado se queda sin capa Fn.
+        if key.index == FN_KEY && action != Action::Default {
+            return;
+        }
+        let old = config.action(layer, key.index);
+        if old != action && matches!(old, Action::Socd { .. } | Action::Snap { .. }) {
+            for other in keys() {
+                if config.action(layer, other.index) == old {
+                    config.set_action(layer, other.index, Action::Default);
+                }
+            }
+        }
+        config.set_action(layer, key.index, action);
+    }
+
+    /// Une dos teclas con una acción de pareja, que se guarda igual en las dos.
+    /// La tecla Fn no se puede cambiar, así que con ella no hay pareja.
+    pub fn pair(&mut self, keys: [&Key; 2], action: Action) {
+        if keys.iter().any(|key| key.index == FN_KEY) {
+            return;
+        }
+        for key in keys {
+            self.assign(Layer::Base, key, Action::Default);
+        }
+        for key in keys {
+            self.assign(Layer::Base, key, action);
+        }
+    }
+
     /// hec deja modificadores que el teclado no entiende. Los corrige y dice cuántos eran.
     pub fn repair(&mut self) -> usize {
         let mut repaired = 0;
-        for layer in [crate::model::Layer::Base, crate::model::Layer::Fn] {
+        for layer in [Layer::Base, Layer::Fn] {
             for key in keys() {
                 if let Some(action) = self.config.action(layer, key.index).repaired() {
                     self.config.set_action(layer, key.index, action);

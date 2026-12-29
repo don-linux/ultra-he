@@ -40,19 +40,31 @@ pub fn save(path: &Path, text: &str) -> Result<()> {
     })
 }
 
-/// La carpeta de hekit bajo la que diga `variable` o, si no, bajo `fallback` en la personal.
-fn home(variable: &str, fallback: &str) -> Result<PathBuf> {
-    let base = std::env::var_os(variable)
-        .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(fallback)));
-    base.map(|base| base.join("hekit"))
-        .ok_or_else(|| Error::File("No se encontró tu carpeta personal.".to_owned()))
+/// Dónde guarda hekit lo suyo.
+#[derive(Debug, Clone)]
+pub struct Folders {
+    /// Un respaldo por escritura.
+    pub backups: PathBuf,
+    /// Qué teclas llevan un Jade Ultra: el teclado no lo puede guardar.
+    pub switch_map: PathBuf,
 }
 
-pub fn backup_folder() -> Result<PathBuf> {
-    match std::env::var_os("HEKIT_BACKUP_DIR") {
-        Some(folder) => Ok(PathBuf::from(folder)),
-        None => Ok(home("XDG_DATA_HOME", ".local/share")?.join("backups")),
+impl Folders {
+    pub fn of_user() -> Result<Self> {
+        let under = |variable: &str, fallback: &str| {
+            std::env::var_os(variable)
+                .map(PathBuf::from)
+                .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(fallback)))
+                .map(|base| base.join("hekit"))
+                .ok_or_else(|| Error::File("No se encontró tu carpeta personal.".to_owned()))
+        };
+        Ok(Self {
+            backups: match std::env::var_os("HEKIT_BACKUP_DIR") {
+                Some(folder) => PathBuf::from(folder),
+                None => under("XDG_DATA_HOME", ".local/share")?.join("backups"),
+            },
+            switch_map: under("XDG_CONFIG_HOME", ".config")?.join("switch-map.json"),
+        })
     }
 }
 
@@ -98,33 +110,27 @@ pub fn save_backup(folder: &Path, now: &Snapshot, jade_ultra: &BTreeSet<u8>) -> 
     save(&folder.join(format!("{}.json", stamp(seconds))), &text)
 }
 
-/// Qué teclas llevan un Jade Ultra. El teclado no lo puede guardar.
 #[derive(Default, Serialize, Deserialize)]
 struct SwitchMap {
     ultra: BTreeSet<u8>,
 }
 
-fn switch_map_path() -> Result<PathBuf> {
-    Ok(home("XDG_CONFIG_HOME", ".config")?.join("switch-map.json"))
-}
-
-pub fn load_jade_ultra() -> Result<BTreeSet<u8>> {
-    let path = switch_map_path()?;
-    match fs::read_to_string(&path) {
+pub fn load_jade_ultra(path: &Path) -> Result<BTreeSet<u8>> {
+    match fs::read_to_string(path) {
         Ok(text) => serde_json::from_str::<SwitchMap>(&text)
             .map(|map| map.ultra)
             .map_err(|error| Error::File(format!("{} está dañado: {error}.", path.display()))),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(BTreeSet::new()),
-        Err(error) => Err(failed("leer", &path, &error)),
+        Err(error) => Err(failed("leer", path, &error)),
     }
 }
 
-pub fn save_jade_ultra(keys: &BTreeSet<u8>) -> Result<()> {
+pub fn save_jade_ultra(path: &Path, keys: &BTreeSet<u8>) -> Result<()> {
     let map = SwitchMap {
         ultra: keys.clone(),
     };
     let text = serde_json::to_string(&map).map_err(|error| Error::File(error.to_string()))?;
-    save(&switch_map_path()?, &text)
+    save(path, &text)
 }
 
 #[cfg(test)]

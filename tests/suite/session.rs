@@ -1,5 +1,7 @@
 use hekit::device::{self, Link, Snapshot};
-use hekit::model::{Action, Input, Layer, MacroEvent, Switch, Table};
+use hekit::model::{
+    Action, FN_KEY, Input, Key, Layer, MacroEvent, Socd, Switch, Table, factory_action, keys,
+};
 use hekit::profile;
 use hekit::session::Session;
 
@@ -87,4 +89,45 @@ fn modifiers_saved_by_the_web_driver_are_repaired() {
     assert_eq!(session.repair(), 1);
     assert_eq!(session.config.action(Layer::Base, 48), Action::press(0xE1));
     assert_eq!(session.repair(), 0);
+}
+
+#[test]
+fn a_pair_is_always_whole() {
+    let key = |index| keys().iter().find(|key| key.index == index).unwrap();
+    let [a, s, d, function] = [49, 50, 51, FN_KEY].map(key);
+    let pair = |first: &Key, second: &Key| Action::Socd {
+        mode: Socd::Last,
+        a: first.hid,
+        b: second.hid,
+    };
+    let mut session = Session::default();
+    session.pair([a, d], pair(a, d));
+    assert_eq!(session.config.action(Layer::Base, a.index), pair(a, d));
+    assert_eq!(session.config.action(Layer::Base, d.index), pair(a, d));
+
+    // Al cambiar una de las dos, la otra vuelve a ser una tecla normal.
+    session.pair([a, s], pair(a, s));
+    assert_eq!(session.config.action(Layer::Base, d.index), Action::Default);
+    session.assign(Layer::Base, s, Action::press(9));
+    assert_eq!(session.config.action(Layer::Base, a.index), Action::Default);
+
+    // La tecla Fn no se puede cambiar, así que tampoco puede formar pareja.
+    session.pair([a, function], pair(a, function));
+    for key in [a, function] {
+        assert_eq!(
+            session.config.action(Layer::Base, key.index),
+            Action::Default
+        );
+    }
+}
+
+#[test]
+fn what_a_key_already_does_is_not_a_change() {
+    let mut session = Session::default();
+    for layer in [Layer::Base, Layer::Fn] {
+        for key in keys() {
+            session.assign(layer, key, factory_action(layer, key));
+        }
+    }
+    assert!(session.edits().is_empty());
 }

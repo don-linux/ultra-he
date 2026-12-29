@@ -1,6 +1,7 @@
 use std::process::ExitCode;
 
 use hekit::device::{self, Keyboard};
+use hekit::storage::Folders;
 
 const HELP: &str = "\
 hekit: configurador del teclado AULA MINI 60 HE PRO
@@ -20,11 +21,20 @@ fn check() -> hekit::Result<String> {
 
 fn dump() -> hekit::Result<String> {
     let snapshot = device::read(&mut Keyboard::open()?, &mut |_| {})?;
-    let jade_ultra = hekit::storage::load_jade_ultra()?;
+    let jade_ultra = hekit::storage::load_jade_ultra(&Folders::of_user()?.switch_map)?;
     hekit::profile::to_json(&snapshot.config, &jade_ultra, &snapshot.identity.firmware)
 }
 
 fn main() -> ExitCode {
+    if std::env::args().len() == 1 {
+        return match hekit::ui::run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("No se pudo abrir la ventana: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let output = match std::env::args().nth(1).as_deref() {
         Some("--check") => check(),
         Some("--dump") => dump(),

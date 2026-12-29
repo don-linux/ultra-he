@@ -9,8 +9,8 @@ use serde_json::Value;
 
 use crate::error::{Error, Result};
 use crate::model::{
-    Action, Config, Edits, Layer, Light, MAX_DEAD_ZONE, PER_KEY, RATES, Switch, Table, hid_name,
-    keys, without_factory_fn,
+    Action, Config, Edits, Layer, Light, MAX_DEAD_ZONE, PER_KEY, RATES, Switch, Table, keys,
+    without_factory_fn,
 };
 
 const FORMAT: &str = "hekit";

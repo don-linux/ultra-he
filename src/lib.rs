@@ -9,5 +9,6 @@ pub mod model;
 pub mod profile;
 pub mod session;
 pub mod storage;
+pub mod ui;
 
 pub use error::{Error, Result};
