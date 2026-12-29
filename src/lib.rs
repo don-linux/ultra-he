@@ -1,24 +1,14 @@
-pub mod actuation;
-pub mod backup;
-pub mod binding;
-pub mod board;
-pub mod dks;
-pub mod dump;
-pub mod endpoint;
+//! Lo que Ultra HE sabe del AULA MINI 60 HE PRO, sin la ventana.
+
+#[cfg(not(target_os = "linux"))]
+compile_error!("Ultra HE solo funciona en Linux");
+
+pub mod device;
 pub mod error;
-pub mod frame;
-pub mod globals;
-pub mod hid;
-pub mod info;
-pub mod keys;
-pub mod layout;
-pub mod legend;
-pub mod lighting;
-pub mod link;
-pub mod macro_store;
+pub mod model;
 pub mod profile;
-pub mod switch_map;
-pub mod switches;
-pub mod sync;
+pub mod session;
+pub mod storage;
+pub mod ui;
 
 pub use error::{Error, Result};

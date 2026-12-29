@@ -1,40 +1,54 @@
-mod ui;
+use std::process::ExitCode;
 
-use ui::App;
+use ultra_he::device::{self, Keyboard};
+use ultra_he::storage::Folders;
 
-fn main() -> eframe::Result<()> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|arg| arg == "--dump") {
-        match hekit::dump::run() {
-            Ok(text) => {
-                println!("{text}");
-                return Ok(());
-            }
+const HELP: &str = "\
+Ultra HE: configurador del teclado AULA MINI 60 HE PRO
+
+  ultra-he            abre la ventana
+  ultra-he --check    dice si el teclado está conectado y se puede abrir
+  ultra-he --dump     lee el teclado y escribe su perfil en la salida
+  ultra-he --version  versión";
+
+fn check() -> ultra_he::Result<String> {
+    let keyboard = Keyboard::open()?;
+    Ok(format!(
+        "MINI 60 HE PRO conectado: {}.",
+        keyboard.link().name()
+    ))
+}
+
+fn dump() -> ultra_he::Result<String> {
+    let snapshot = device::read(&mut Keyboard::open()?, &mut |_| {})?;
+    let jade_ultra = ultra_he::storage::load_jade_ultra(&Folders::of_user()?.switch_map)?;
+    ultra_he::profile::to_json(&snapshot.config, &jade_ultra, &snapshot.identity.firmware)
+}
+
+fn main() -> ExitCode {
+    if std::env::args().len() == 1 {
+        return match ultra_he::ui::run() {
+            Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
-                eprintln!("{error}");
-                std::process::exit(1);
+                eprintln!("No se pudo abrir la ventana: {error}");
+                ExitCode::FAILURE
             }
+        };
+    }
+    let output = match std::env::args().nth(1).as_deref() {
+        Some("--check") => check(),
+        Some("--dump") => dump(),
+        Some("--version") => Ok(format!("ultra-he {}", env!("CARGO_PKG_VERSION"))),
+        _ => Ok(HELP.to_owned()),
+    };
+    match output {
+        Ok(text) => {
+            println!("{text}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
         }
     }
-    if args.iter().any(|arg| arg == "--check") {
-        println!("hekit {}", env!("CARGO_PKG_VERSION"));
-        let board = hekit::board::Board::default();
-        let profile =
-            hekit::profile::to_pretty(&board).expect("el perfil por defecto se serializa");
-        let _ = hekit::profile::parse_document(&profile).expect("el perfil por defecto se lee");
-        println!(
-            "perfil JSON de {} teclas listo",
-            hekit::layout::keys().len()
-        );
-        return Ok(());
-    }
-    let options = eframe::NativeOptions {
-        renderer: eframe::Renderer::Glow,
-        viewport: eframe::egui::ViewportBuilder::default()
-            .with_inner_size([1180.0, 760.0])
-            .with_min_inner_size([720.0, 520.0])
-            .with_title("hekit — MINI 60 HE PRO"),
-        ..Default::default()
-    };
-    eframe::run_native("hekit", options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
 }

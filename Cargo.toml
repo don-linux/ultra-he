@@ -1,7 +1,8 @@
 [package]
-name = "hekit"
+name = "ultra-he"
 version = "1.0.0"
-edition = "2021"
+edition = "2024"
+rust-version = "1.101"
 description = "Configurador Linux para el teclado AULA MINI 60 HE PRO"
 license = "MIT"
 publish = false
@@ -10,47 +11,100 @@ publish = false
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 hidapi = { version = "2.6.7", default-features = false, features = ["linux-native"] }
-eframe = { version = "=0.38.1", default-features = false, features = ["clipboard", "default_fonts", "glow", "wayland", "x11"] }
+eframe = { version = "=0.38.1", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 rfd = "0.18"
 
+[dev-dependencies]
+egui_kittest = "=0.38.1"
+
+[build-dependencies]
+resvg = { version = "0.51", default-features = false }
+
+# Sin rutas de la máquina que compila, y optimizado como una sola pieza.
 [profile.release]
-lto = false
+trim-paths = "object"
+lto = "fat"
 codegen-units = 1
+strip = "symbols"
+
+[lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Dibujar pasa de puntos a píxeles y de bytes a decimales, siempre con valores pequeños.
+cast_possible_truncation = "allow"
+cast_precision_loss = "allow"
+cast_sign_loss = "allow"
+# La biblioteca solo la usa este mismo paquete.
+missing_errors_doc = "allow"
+must_use_candidate = "allow"
+too_many_lines = "allow"
+unwrap_used = "warn"
+expect_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
 
 [package.metadata.deb]
-maintainer = "hekit <hekit@localhost>"
-copyright = "2026, hekit contributors"
+maintainer = "Ultra HE <ultra-he@localhost>"
+copyright = "2026, Ultra HE contributors"
 license-file = ["LICENSE"]
 section = "utils"
 priority = "optional"
-depends = "$auto, udev, libxkbcommon0, libxkbcommon-x11-0, libxcb1, libdbus-1-3"
-extended-description = "Configura el AULA MINI 60 HE PRO: actuación, Rapid Trigger, capa Fn, mapa de teclas y luz guardada en el teclado. Al instalarse copia la regla udev y la recarga."
+# `$auto` solo ve lo que el binario enlaza. El resto lo abre al ejecutarse: la ventana, el
+# dibujo y el diálogo de archivos. Qué abre cada parte está en docs/PACKAGING.md.
+depends = """$auto, udev, libdbus-1-3, libegl1, libgl1, libwayland-client0, libwayland-egl1, \
+libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0, libxrender1"""
+# Los diálogos de abrir y guardar los pone el escritorio.
+recommends = "xdg-desktop-portal"
+extended-description = """\
+Cambia lo que hace cada tecla, su actuación, Rapid Trigger, macros, luz y calibración. \
+Todo se guarda en el teclado. No necesita internet ni permisos de root."""
 assets = [
-  ["target/release/hekit", "usr/bin/", "755"],
-  ["udev/70-aula-mini60.rules", "usr/lib/udev/rules.d/70-hekit.rules", "644"],
-  ["packaging/hekit.desktop", "usr/share/applications/hekit.desktop", "644"],
+  ["target/release/ultra-he", "usr/bin/", "755"],
+  ["udev/70-aula-mini60.rules", "usr/lib/udev/rules.d/70-ultra-he.rules", "644"],
+  ["packaging/ultra-he.desktop", "usr/share/applications/ultra-he.desktop", "644"],
+  ["assets/icon.svg", "usr/share/icons/hicolor/scalable/apps/ultra-he.svg", "644"],
+  # La letra y los iconos van dentro del binario, y su licencia tiene que acompañarlos.
+  ["assets/fonts/ubuntu-sans/LICENCE.txt", "usr/share/doc/ultra-he/LICENSE.ubuntu-sans", "644"],
+  ["assets/icons/LICENSE.txt", "usr/share/doc/ultra-he/LICENSE.phosphor", "644"],
 ]
 maintainer-scripts = "packaging/deb/"
 
-# Linux RPM, built by .github/workflows/build.yml. source paths that start
-# with target/release/ are rewritten when --target is set. auto-req stays on:
-# RPM already records the SONAMEs the binary links. udev is explicit because
-# the rule needs udevadm, not only libudev.
 [package.metadata.generate-rpm]
 summary = "Configurador Linux para el teclado AULA MINI 60 HE PRO"
 assets = [
-  { source = "target/release/hekit", dest = "/usr/bin/hekit", mode = "755" },
-  { source = "packaging/hekit.desktop", dest = "/usr/share/applications/hekit.desktop", mode = "644" },
-  { source = "udev/70-aula-mini60.rules", dest = "/usr/lib/udev/rules.d/70-hekit.rules", mode = "644" },
+  { source = "target/release/ultra-he", dest = "/usr/bin/ultra-he", mode = "755" },
+  { source = "udev/70-aula-mini60.rules", dest = "/usr/lib/udev/rules.d/70-ultra-he.rules", mode = "644" },
+  { source = "packaging/ultra-he.desktop", dest = "/usr/share/applications/ultra-he.desktop", mode = "644" },
+  { source = "assets/icon.svg", dest = "/usr/share/icons/hicolor/scalable/apps/ultra-he.svg", mode = "644" },
+  { source = "LICENSE", dest = "/usr/share/licenses/ultra-he/LICENSE", mode = "644" },
+  { source = "assets/fonts/ubuntu-sans/LICENCE.txt", dest = "/usr/share/licenses/ultra-he/LICENSE.ubuntu-sans", mode = "644" },
+  { source = "assets/icons/LICENSE.txt", dest = "/usr/share/licenses/ultra-he/LICENSE.phosphor", mode = "644" },
 ]
 post_install_script = "packaging/rpm/post"
 post_uninstall_script = "packaging/rpm/postun"
 
+# Las mismas bibliotecas que el .deb. Las enlazadas las añade cargo-generate-rpm.
 [package.metadata.generate-rpm.requires]
 udev = "*"
-# Linked libraries are discovered by auto-req. These are the ones the .deb
-# names and ldd does not, because eframe and rfd open them at run time.
 "libdbus-1.so.3()(64bit)" = "*"
+"libEGL.so.1()(64bit)" = "*"
+"libGL.so.1()(64bit)" = "*"
+"libwayland-client.so.0()(64bit)" = "*"
+"libwayland-egl.so.1()(64bit)" = "*"
+"libX11.so.6()(64bit)" = "*"
+"libX11-xcb.so.1()(64bit)" = "*"
 "libxcb.so.1()(64bit)" = "*"
+"libXcursor.so.1()(64bit)" = "*"
+"libXi.so.6()(64bit)" = "*"
+"libXrender.so.1()(64bit)" = "*"
 "libxkbcommon.so.0()(64bit)" = "*"
 "libxkbcommon-x11.so.0()(64bit)" = "*"
+
+[package.metadata.generate-rpm.recommends]
+xdg-desktop-portal = "*"

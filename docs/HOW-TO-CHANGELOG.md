@@ -8,7 +8,7 @@ Las versiones siguen [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PAT
 
 | Tag | Significado |
 | --- | --- |
-| `v1.0.0` | Primera versión estable de hekit |
+| `v1.0.0` | Primera versión estable |
 | `v1.0.1` | Un arreglo sobre la estable |
 | `v1.1.0` | Funcionalidad nueva compatible |
 | `v2.0.0` | Un cambio que rompe lo anterior |
@@ -56,15 +56,15 @@ Cada entrada empieza con una frase corta en negrita y sigue con una o dos frases
 Copia esto en `docs/release-notes/vX.Y.Z.md` y sustituye cada `X.Y.Z` y `vA.B.C` (el tag anterior):
 
 ````markdown
-hekit X.Y.Z <una o dos frases: de qué va este release>.
+Ultra HE X.Y.Z <una o dos frases: de qué va este release>.
 
-**Descarga hekit:** [AppImage](https://github.com/don-linux/ultra-he/releases/download/vX.Y.Z/hekit-vX.Y.Z-x86_64.AppImage) · [.deb](https://github.com/don-linux/ultra-he/releases/download/vX.Y.Z/hekit-vX.Y.Z-x86_64.deb) · [.rpm](https://github.com/don-linux/ultra-he/releases/download/vX.Y.Z/hekit-vX.Y.Z-x86_64.rpm) · [.tar.gz](https://github.com/don-linux/ultra-he/releases/download/vX.Y.Z/hekit-vX.Y.Z-x86_64-unknown-linux-gnu.tar.gz)
+**Descarga Ultra HE:** [AppImage](https://github.com/don-linux/ultra-he/releases/download/vX.Y.Z/ultra-he-vX.Y.Z-x86_64.AppImage) · [.deb](https://github.com/don-linux/ultra-he/releases/download/vX.Y.Z/ultra-he-vX.Y.Z-x86_64.deb) · [.rpm](https://github.com/don-linux/ultra-he/releases/download/vX.Y.Z/ultra-he-vX.Y.Z-x86_64.rpm) · [.tar.gz](https://github.com/don-linux/ultra-he/releases/download/vX.Y.Z/ultra-he-vX.Y.Z-x86_64-unknown-linux-gnu.tar.gz)
 
 Los paquetes de Linux necesitan glibc 2.39 o más nuevo: Ubuntu 24.04, Debian 13, Fedora 40 o posterior.
 
-- **AppImage**, para probarlo sin instalarlo: `chmod +x hekit-vX.Y.Z-x86_64.AppImage` y ejecútalo. La regla udev va dentro; hay que copiarla a mano a `/usr/lib/udev/rules.d/70-hekit.rules` y recargar udev.
-- **Debian y Ubuntu:** `sudo apt install ./hekit-vX.Y.Z-x86_64.deb`. Instala la regla udev y la recarga.
-- **Fedora:** `sudo dnf install ./hekit-vX.Y.Z-x86_64.rpm` (openSUSE Tumbleweed: `sudo zypper install` con el mismo archivo). Instala la regla udev y la recarga.
+- **AppImage**, para probarlo sin instalarlo: `chmod +x ultra-he-vX.Y.Z-x86_64.AppImage` y ejecútalo. La regla udev va dentro; hay que copiarla a mano a `/etc/udev/rules.d/70-ultra-he.rules` y recargar udev.
+- **Debian y Ubuntu:** `sudo apt install ./ultra-he-vX.Y.Z-x86_64.deb`. Instala la regla udev y la recarga.
+- **Fedora:** `sudo dnf install ./ultra-he-vX.Y.Z-x86_64.rpm` (openSUSE Tumbleweed: `sudo zypper install` con el mismo archivo). Instala la regla udev y la recarga.
 - **tar.gz:** el binario, el `.desktop`, la licencia y la regla udev. La regla hay que copiarla a mano.
 
 Si el teclado ya estaba enchufado, desconéctalo y vuelve a conectarlo una vez para que el permiso aplique al dispositivo que ya estaba abierto.
@@ -96,7 +96,7 @@ Quita la línea de la captura cuando no hay imagen. El primer release no lleva l
    ```bash
    git switch main
    git pull origin main
-   git tag -a vX.Y.Z -m "hekit X.Y.Z"
+   git tag -a vX.Y.Z -m "Ultra HE X.Y.Z"
    git push origin vX.Y.Z
    ```
 
@@ -127,10 +127,10 @@ Hazlo solo mientras no exista un release para ese tag. Cuando el release ya se p
 
 | Archivo | Qué es |
 | --- | --- |
-| `hekit-vX.Y.Z-x86_64.AppImage` | Linux x86-64, corre sin instalarse. La regla udev va dentro y hay que copiarla a mano |
-| `hekit-vX.Y.Z-x86_64.deb` | Debian, Ubuntu y derivados. Instala la regla udev y la recarga |
-| `hekit-vX.Y.Z-x86_64.rpm` | Fedora y openSUSE Tumbleweed. Instala la regla udev y la recarga |
-| `hekit-vX.Y.Z-x86_64-unknown-linux-gnu.tar.gz` | Linux x86-64: binario, `.desktop` y regla udev para copiar a mano |
+| `ultra-he-vX.Y.Z-x86_64.AppImage` | Linux x86-64, corre sin instalarse. La regla udev va dentro y hay que copiarla a mano |
+| `ultra-he-vX.Y.Z-x86_64.deb` | Debian, Ubuntu y derivados. Instala la regla udev y la recarga |
+| `ultra-he-vX.Y.Z-x86_64.rpm` | Fedora y openSUSE Tumbleweed. Instala la regla udev y la recarga |
+| `ultra-he-vX.Y.Z-x86_64-unknown-linux-gnu.tar.gz` | Linux x86-64: binario, `.desktop` y regla udev para copiar a mano |
 | `checksums.txt` | SHA-256 de cada archivo de arriba |
 
 Todo se construye en Ubuntu 24.04 y necesita glibc 2.39 o más nuevo (Ubuntu 24.04, Debian 13, Fedora 40 o posterior). Cuando 24.04 deje de tener soporte, mueve el runner en [`build.yml`](../.github/workflows/build.yml) al siguiente LTS y actualiza esta línea de glibc.
