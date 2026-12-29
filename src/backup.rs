@@ -145,20 +145,3 @@ pub fn backup_dir() -> Result<PathBuf> {
         .ok_or_else(|| Error::Io("no se encontró el directorio de datos".into()))?;
     Ok(base.join("hekit").join("backups"))
 }
-
-pub fn list() -> Result<Vec<PathBuf>> {
-    let dir = backup_dir()?;
-    if !dir.exists() {
-        return Ok(Vec::new());
-    }
-    let mut paths = Vec::new();
-    for entry in fs::read_dir(&dir).map_err(|error| Error::Io(error.to_string()))? {
-        let entry = entry.map_err(|error| Error::Io(error.to_string()))?;
-        let path = entry.path();
-        if path.extension().and_then(|ext| ext.to_str()) == Some("json") {
-            paths.push(path);
-        }
-    }
-    paths.sort();
-    Ok(paths)
-}

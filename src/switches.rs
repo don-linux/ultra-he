@@ -334,11 +334,6 @@ impl SwitchChoice {
         }
     }
 
-    /// Tope con el enlace por cable y el eje de fábrica 6. La ventana usa [`Self::cap`].
-    pub fn max_cmm(self) -> Result<u16> {
-        self.cap(false, FALLBACK_AXIS)
-    }
-
     pub fn cap(self, dongle: bool, default_axis: u8) -> Result<u16> {
         match self {
             SwitchChoice::JadeUltra => Ok(JADE_ULTRA_MAX),
@@ -353,10 +348,6 @@ impl SwitchChoice {
         Ok(self
             .cap(false, default_axis)?
             .max(self.cap(true, default_axis)?))
-    }
-
-    pub fn label(self) -> String {
-        self.label_with(FALLBACK_AXIS)
     }
 
     pub fn label_with(self, default_axis: u8) -> String {
@@ -423,23 +414,4 @@ impl SwitchChoice {
         }
         Err(Error::Json(format!("perfil de eje desconocido: {text}")))
     }
-}
-
-pub fn check_trip(choice: SwitchChoice, cmm: u16) -> Result<()> {
-    check_span("actuación", choice, cmm, TRIP_MIN)
-}
-
-pub fn check_rt(choice: SwitchChoice, cmm: u16) -> Result<()> {
-    check_span("rapid trigger", choice, cmm, RT_MIN)
-}
-
-fn check_span(field: &'static str, choice: SwitchChoice, cmm: u16, min: u16) -> Result<()> {
-    let max = choice.max_cmm()?;
-    if cmm < min || cmm > max {
-        return Err(Error::OutOfRange {
-            field,
-            detail: format!("{cmm} centésimas, permitido {min}..={max}"),
-        });
-    }
-    Ok(())
 }

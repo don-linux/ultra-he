@@ -17,7 +17,7 @@ Los tests afirman el comportamiento que el programa debe tener. Una aserción qu
 | Protocolo | `tests/adversarial.rs` | Tramas de cable y de dongle, offsets, timeouts que no se tratan como payload, PID y usage page, topes de cada eje, Rapid Trigger, capa Fn, SOCD, DKS, macros, luz, JSON corto o de otro producto, y los comandos que nunca deben enviarse: reset de fábrica, entrada a flash y la calibración que borra la calibración guardada. |
 | Actions | Informe, con `actionlint` y `zizmor` en CI y en el release | `${{ }}` dentro de `run:`. Actions clavadas a un tag móvil. Quién puede publicar. Que solo un tag `v*` publica, y que el build es solo Linux. |
 
-`actionlint` 1.7.12 y `zizmor` 1.30.1 (`--persona auditor`) corren en [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) y en [`.github/workflows/release.yml`](../.github/workflows/release.yml). El nombre de archivo del paquete llega por la variable `LABEL`, no interpolado en el texto del script.
+`actionlint` 1.7.12 y `zizmor` 1.33.1 (`--persona auditor`) corren en [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) y en [`.github/workflows/release.yml`](../.github/workflows/release.yml). El nombre de archivo del paquete llega por la variable `LABEL`, no interpolado en el texto del script.
 
 ## Después de la pasada
 

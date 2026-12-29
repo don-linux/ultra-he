@@ -70,24 +70,6 @@ impl Slot {
     }
 }
 
-/// 1.6 mm son 160 centésimas y 16 unidades de 0.1 mm.
-pub fn tenths_from_cmm(cmm: u16) -> Result<u8> {
-    if !cmm.is_multiple_of(10) {
-        return Err(Error::OutOfRange {
-            field: "punto DKS",
-            detail: format!("{cmm} no cae en una décima"),
-        });
-    }
-    let tenths = cmm / 10;
-    if tenths > u8::MAX as u16 {
-        return Err(Error::OutOfRange {
-            field: "punto DKS",
-            detail: tenths.to_string(),
-        });
-    }
-    Ok(tenths as u8)
-}
-
 pub fn check_slot(index: u8) -> Result<()> {
     if index >= SLOT_LIMIT {
         Err(Error::OutOfRange {

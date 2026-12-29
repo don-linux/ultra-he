@@ -85,7 +85,7 @@ pub fn confirm(app: &mut App, ctx: &egui::Context) {
         .unwrap_or_else(|error| error.to_string());
     let mut accept = false;
     let mut cancel = false;
-    egui::Modal::new(egui::Id::new("confirm-write")).show(ctx, |ui| {
+    egui::Modal::new(egui::Id::unique("confirm-write")).show(ctx, |ui| {
         ui.label(
             RichText::new("Escribir al teclado")
                 .strong()

@@ -1,5 +1,5 @@
 use hekit::keys::{self, KeyRecord};
-use hekit::layout::{self, KeyGeom};
+use hekit::layout::{self, Fitted, KeyGeom};
 use hekit::legend::{self, Caption, Dir, Mark};
 
 fn key_named(label: &str) -> KeyGeom {
@@ -14,6 +14,15 @@ fn text_of(caption: &Caption) -> &str {
         Mark::Text(text) => text.as_ref(),
         Mark::Arrow(_) => panic!("se esperaba texto"),
     }
+}
+
+fn contained(fitted: &Fitted, inner_w: f32, inner_h: f32) -> bool {
+    let lines = &fitted.lines;
+    (1..=3).contains(&lines.len())
+        && lines
+            .iter()
+            .all(|line| !line.is_empty() && layout::line_px(line, fitted.font) <= inner_w + 0.05)
+        && lines.len() as f32 * fitted.font * layout::LINE_EM <= inner_h + 0.05
 }
 
 fn assert_present(caption: &Caption) {
@@ -125,8 +134,8 @@ fn known_functions_are_named_and_unknown_bytes_use_the_physical_key() {
 
 #[test]
 fn long_fn_names_fit_inside_a_1u_key_at_the_default_window() {
-    let (width, height) = layout::reference_canvas();
-    let place = layout::place(width, height);
+    // Ventana de 1180×760 sin el inspector de 380 px, la barra ni la fila de capas.
+    let place = layout::place(1180.0 - 380.0 - 24.0, 760.0 - 96.0);
     let sample = layout::keys()
         .into_iter()
         .find(|key| (key.w - 1.0).abs() < 0.01)
@@ -141,7 +150,7 @@ fn long_fn_names_fit_inside_a_1u_key_at_the_default_window() {
     ] {
         let fitted = layout::fit_caption(label, inner_w, inner_h);
         assert!(
-            fitted.contained(inner_w, inner_h),
+            contained(&fitted, inner_w, inner_h),
             "{label} -> {fitted:?} en {inner_w}x{inner_h}"
         );
         assert!(
@@ -155,7 +164,7 @@ fn long_fn_names_fit_inside_a_1u_key_at_the_default_window() {
 #[test]
 fn a_label_longer_than_the_box_is_cut_inside_and_stays_nonempty() {
     let fitted = layout::fit_caption("Restaurar fábrica", 14.0, 24.0);
-    assert!(fitted.contained(14.0, 24.0), "{fitted:?}");
+    assert!(contained(&fitted, 14.0, 24.0), "{fitted:?}");
     assert!(!fitted.text.is_empty());
     assert!(fitted.text.contains('…'));
 }

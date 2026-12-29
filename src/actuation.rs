@@ -93,11 +93,6 @@ impl Record {
     }
 }
 
-pub fn set_trip(record: &mut Record, choice: SwitchChoice, trip: u16) -> Result<()> {
-    let max = choice.max_cmm()?;
-    set_trip_capped(record, choice, trip, max)
-}
-
 pub fn set_trip_capped(
     record: &mut Record,
     choice: SwitchChoice,
@@ -115,11 +110,6 @@ pub fn set_trip_capped(
     Ok(())
 }
 
-pub fn set_rt_press(record: &mut Record, choice: SwitchChoice, value: u16) -> Result<()> {
-    let max = choice.max_cmm()?;
-    set_rt_press_capped(record, choice, value, max)
-}
-
 pub fn set_rt_press_capped(
     record: &mut Record,
     choice: SwitchChoice,
@@ -130,11 +120,6 @@ pub fn set_rt_press_capped(
     record.rt_press = value;
     record.axis_type = choice.axis_byte();
     Ok(())
-}
-
-pub fn set_rt_release(record: &mut Record, choice: SwitchChoice, value: u16) -> Result<()> {
-    let max = choice.max_cmm()?;
-    set_rt_release_capped(record, choice, value, max)
 }
 
 pub fn set_rt_release_capped(
@@ -206,46 +191,6 @@ pub fn decode_table(bytes: &[u8]) -> Result<[Record; RECORDS]> {
         *record = Record::decode(&bytes[start..start + RECORD])?;
     }
     Ok(records)
-}
-
-pub fn cmm_from_mm_text(text: &str) -> Result<u16> {
-    let text = text.trim();
-    let negative = text.starts_with('-');
-    if negative {
-        return Err(Error::OutOfRange {
-            field: "milímetros",
-            detail: text.to_string(),
-        });
-    }
-    let (whole, frac) = text.split_once('.').unwrap_or((text, ""));
-    if frac.len() > 2 || whole.is_empty() && frac.is_empty() {
-        return Err(Error::Json(format!("milímetros inválidos: {text}")));
-    }
-    let whole: u32 = if whole.is_empty() {
-        0
-    } else {
-        whole
-            .parse()
-            .map_err(|_| Error::Json(format!("milímetros inválidos: {text}")))?
-    };
-    let mut frac_buf = frac.to_string();
-    while frac_buf.len() < 2 {
-        frac_buf.push('0');
-    }
-    let frac: u32 = frac_buf
-        .parse()
-        .map_err(|_| Error::Json(format!("milímetros inválidos: {text}")))?;
-    let total = whole
-        .checked_mul(100)
-        .and_then(|value| value.checked_add(frac))
-        .ok_or_else(|| Error::OutOfRange {
-            field: "milímetros",
-            detail: text.to_string(),
-        })?;
-    u16::try_from(total).map_err(|_| Error::OutOfRange {
-        field: "milímetros",
-        detail: text.to_string(),
-    })
 }
 
 pub fn mm_text(cmm: u16) -> String {

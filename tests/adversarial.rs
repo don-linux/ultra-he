@@ -1,7 +1,9 @@
+mod mock_io;
+
 use hekit::actuation::{self, Record};
 use hekit::board::{Board, Origin};
 use hekit::dks;
-use hekit::endpoint::{Endpoint, MockIo};
+use hekit::endpoint::Endpoint;
 use hekit::error::Error;
 use hekit::frame::{
     self, DONGLE_FRAME, GET_MACRO, SET_ACTUATION, SET_COLOR, SET_DKS, SET_FN, SET_GLOBALS,
@@ -16,11 +18,25 @@ use hekit::macro_store::{self, Event};
 use hekit::profile;
 use hekit::switches::SwitchChoice;
 use hekit::sync;
+use mock_io::MockIo;
 
 fn wired_board() -> Board {
     let mut board = Board::default();
     board.origin = hekit::board::Origin::Device;
     board
+}
+
+fn board_with(choice: SwitchChoice) -> Board {
+    let mut board = wired_board();
+    board.choice[0] = choice;
+    board
+}
+
+/// Escribe el recorrido de la tecla 0 por el mismo camino que la ventana.
+fn trip_on(choice: SwitchChoice, trip: u16) -> hekit::Result<Record> {
+    let mut board = board_with(choice);
+    board.set_trip(0, trip)?;
+    Ok(board.actuation[0])
 }
 
 #[test]
@@ -98,12 +114,12 @@ fn fatal_read_stops_the_transaction() {
 }
 
 #[test]
-fn three_timeouts_do_not_issue_the_set() {
+fn three_timeouts_fail_the_read_and_send_no_set() {
     let mut mock = MockIo::wired();
     mock.timeouts = 9;
     let mut endpoint = Endpoint::new(mock);
-    let error = endpoint.read_modify_write(0x17, SET_ACTUATION, 8, Ok);
-    assert!(error.is_err());
+    assert!(matches!(endpoint.read_table(0x17, 8), Err(Error::Timeout)));
+    assert_eq!(endpoint.io.frames.len(), 3);
     assert!(endpoint
         .io
         .frames
@@ -151,107 +167,107 @@ fn alt_pid_is_refused() {
 
 #[test]
 fn trip_below_0_10_is_rejected() {
-    let mut record = Record::default();
-    assert!(actuation::set_trip(&mut record, SwitchChoice::Axis(2), 9).is_err());
+    assert!(trip_on(SwitchChoice::Axis(2), 9).is_err());
 }
 
 #[test]
 fn trip_0_10_is_accepted() {
-    let mut record = Record::default();
-    actuation::set_trip(&mut record, SwitchChoice::Axis(2), 10).unwrap();
-    assert_eq!(record.trip, 10);
+    assert_eq!(trip_on(SwitchChoice::Axis(2), 10).unwrap().trip, 10);
 }
 
 #[test]
 fn jade_pro_accepts_3_30() {
-    let mut record = Record::default();
-    actuation::set_trip(&mut record, SwitchChoice::Axis(2), 330).unwrap();
+    let record = trip_on(SwitchChoice::Axis(2), 330).unwrap();
+    assert_eq!(record.trip, 330);
     assert_eq!(record.axis_type, 2);
 }
 
 #[test]
 fn jade_pro_rejects_3_31() {
-    let mut record = Record::default();
-    assert!(actuation::set_trip(&mut record, SwitchChoice::Axis(2), 331).is_err());
-    assert_ne!(record.encode()[2..4], 331u16.to_le_bytes());
+    let mut board = board_with(SwitchChoice::Axis(2));
+    let before = board.actuation[0];
+    assert!(board.set_trip(0, 331).is_err());
+    assert_eq!(board.actuation[0], before);
 }
 
 #[test]
 fn jade_ultra_accepts_3_20() {
-    let mut record = Record::default();
-    actuation::set_trip(&mut record, SwitchChoice::JadeUltra, 320).unwrap();
+    let record = trip_on(SwitchChoice::JadeUltra, 320).unwrap();
+    assert_eq!(record.trip, 320);
     assert_eq!(record.axis_type, 2);
 }
 
 #[test]
 fn jade_ultra_rejects_3_21() {
-    let mut record = Record::default();
-    assert!(actuation::set_trip(&mut record, SwitchChoice::JadeUltra, 321).is_err());
+    assert!(trip_on(SwitchChoice::JadeUltra, 321).is_err());
 }
 
 #[test]
 fn axis_1_caps_at_3_30() {
-    assert!(actuation::set_trip(&mut Record::default(), SwitchChoice::Axis(1), 331).is_err());
+    assert_eq!(trip_on(SwitchChoice::Axis(1), 330).unwrap().trip, 330);
+    assert!(trip_on(SwitchChoice::Axis(1), 331).is_err());
 }
 
 #[test]
 fn axis_3_caps_at_3_30() {
-    assert!(actuation::set_trip(&mut Record::default(), SwitchChoice::Axis(3), 331).is_err());
+    assert_eq!(trip_on(SwitchChoice::Axis(3), 330).unwrap().trip, 330);
+    assert!(trip_on(SwitchChoice::Axis(3), 331).is_err());
 }
 
 #[test]
 fn axis_4_caps_at_3_40() {
-    actuation::set_trip(&mut Record::default(), SwitchChoice::Axis(4), 340).unwrap();
-    assert!(actuation::set_trip(&mut Record::default(), SwitchChoice::Axis(4), 341).is_err());
+    assert_eq!(trip_on(SwitchChoice::Axis(4), 340).unwrap().trip, 340);
+    assert!(trip_on(SwitchChoice::Axis(4), 341).is_err());
 }
 
 #[test]
 fn axis_5_caps_at_3_40() {
-    assert!(actuation::set_trip(&mut Record::default(), SwitchChoice::Axis(5), 341).is_err());
+    assert_eq!(trip_on(SwitchChoice::Axis(5), 340).unwrap().trip, 340);
+    assert!(trip_on(SwitchChoice::Axis(5), 341).is_err());
 }
 
 #[test]
 fn axis_6_caps_at_3_40() {
-    assert!(actuation::set_trip(&mut Record::default(), SwitchChoice::Axis(6), 341).is_err());
+    assert_eq!(trip_on(SwitchChoice::Axis(6), 340).unwrap().trip, 340);
+    assert!(trip_on(SwitchChoice::Axis(6), 341).is_err());
 }
 
 #[test]
 fn axis_7_caps_at_3_40() {
-    assert!(actuation::set_trip(&mut Record::default(), SwitchChoice::Axis(7), 341).is_err());
+    assert_eq!(trip_on(SwitchChoice::Axis(7), 340).unwrap().trip, 340);
+    assert!(trip_on(SwitchChoice::Axis(7), 341).is_err());
 }
 
 #[test]
 fn axis_8_caps_at_3_40() {
-    assert!(actuation::set_trip(&mut Record::default(), SwitchChoice::Axis(8), 341).is_err());
+    assert_eq!(trip_on(SwitchChoice::Axis(8), 340).unwrap().trip, 340);
+    assert!(trip_on(SwitchChoice::Axis(8), 341).is_err());
 }
 
 #[test]
 fn unknown_axis_9_is_rejected() {
-    assert!(SwitchChoice::Axis(9).max_cmm().is_err());
+    assert!(SwitchChoice::Axis(9).cap(false, 6).is_err());
     assert!(SwitchChoice::parse_profile("axis:9").is_err());
 }
 
 #[test]
-fn negative_millimetres_are_rejected() {
-    assert!(actuation::cmm_from_mm_text("-0.10").is_err());
-}
-
-#[test]
 fn three_millimetres_encode_as_2c_01() {
-    let mut record = Record::default();
-    actuation::set_trip(&mut record, SwitchChoice::Axis(6), 300).unwrap();
+    let record = trip_on(SwitchChoice::Axis(6), 300).unwrap();
     assert_eq!(&record.encode()[2..4], &[0x2C, 0x01]);
 }
 
 #[test]
 fn rt_press_zero_is_rejected() {
-    assert!(actuation::set_rt_press(&mut Record::default(), SwitchChoice::Axis(2), 0).is_err());
+    assert!(board_with(SwitchChoice::Axis(2))
+        .set_rt_press(0, 0)
+        .is_err());
 }
 
 #[test]
 fn rt_press_0_01_is_accepted() {
-    let mut record = Record::default();
-    actuation::set_rt_press(&mut record, SwitchChoice::Axis(2), 1).unwrap();
+    let mut board = board_with(SwitchChoice::Axis(2));
+    board.set_rt_press(0, 1).unwrap();
+    let record = board.actuation[0];
     assert_eq!(record.rt_press, 1);
     assert_eq!(record.flags & actuation::FLAG_FULL_TRAVEL, 0);
 }
@@ -267,14 +283,14 @@ fn changing_release_keeps_press() {
 
 #[test]
 fn rapid_trigger_is_on_only_when_both_distances_are_set() {
-    let mut record = Record {
-        rt_press: 0,
-        rt_release: 0,
-        ..Record::default()
-    };
-    assert!(!record.rt_enabled());
-    actuation::set_rt_press(&mut record, SwitchChoice::Axis(6), 20).unwrap();
-    actuation::set_rt_release(&mut record, SwitchChoice::Axis(6), 15).unwrap();
+    let mut board = wired_board();
+    board.actuation[0].rt_press = 0;
+    board.actuation[0].rt_release = 0;
+    assert!(!board.actuation[0].rt_enabled());
+    board.set_rt_press(0, 20).unwrap();
+    assert!(!board.actuation[0].rt_enabled());
+    board.set_rt_release(0, 15).unwrap();
+    let record = board.actuation[0];
     assert!(record.rt_enabled());
     assert_eq!(record.flags & actuation::FLAG_FULL_TRAVEL, 0);
 }
@@ -412,11 +428,6 @@ fn rapid_snap_needs_both_keys() {
 }
 
 #[test]
-fn dks_1_6_mm_is_16_tenths() {
-    assert_eq!(dks::tenths_from_cmm(160).unwrap(), 16);
-}
-
-#[test]
 fn dks_slot_63_is_rejected() {
     assert!(dks::check_slot(63).is_err());
     assert!(keys::dks_bind(63).is_err());
@@ -431,13 +442,14 @@ fn firmware_dks_slot_63_does_not_block_a_read() {
 }
 
 #[test]
-fn macro_delay_65535_is_accepted() {
-    assert_eq!(macro_store::check_delay(65535).unwrap(), 65535);
-}
-
-#[test]
-fn macro_delay_65536_is_rejected() {
-    assert!(macro_store::check_delay(65536).is_err());
+fn macro_delay_65535_survives_a_round_trip() {
+    let event = Event {
+        delay_ms: 65535,
+        hid: 0x04,
+        down: true,
+    };
+    assert_eq!(event.encode(), [0xFF, 0xFF, 0x04, 0xB0]);
+    assert_eq!(Event::decode(&event.encode()).unwrap(), event);
 }
 
 #[test]
@@ -585,7 +597,7 @@ fn another_product_id_is_rejected() {
 #[test]
 fn jade_ultra_profile_writes_axis_byte_2() {
     let mut board = wired_board();
-    board.set_switch(17, SwitchChoice::JadeUltra).unwrap();
+    board.assign_switch(17, SwitchChoice::JadeUltra).unwrap();
     board.set_trip(17, 200).unwrap();
     assert_eq!(board.actuation[17].axis_type, 2);
     assert_eq!(board.choice[17], SwitchChoice::JadeUltra);
@@ -803,9 +815,12 @@ fn bottom_row_follows_hec() {
 
 #[test]
 fn fn_number_row_is_locked_to_f_keys() {
-    assert!(hekit::binding::fn_locked(17));
-    assert_eq!(hekit::binding::factory_at(28).unwrap().label, "F12");
-    assert!(!hekit::binding::fn_locked(33));
+    for index in 17..=28 {
+        assert!(hekit::binding::fn_locked(index), "{index}");
+    }
+    for index in [0, 16, 29, 33, 92] {
+        assert!(!hekit::binding::fn_locked(index), "{index}");
+    }
 }
 
 #[test]

@@ -21,10 +21,6 @@ struct File {
 }
 
 impl SwitchMap {
-    pub fn contains(&self, index: u16) -> bool {
-        self.ultra.contains(&index)
-    }
-
     pub fn set_physical_all(&mut self) {
         self.ultra = layout::keys().into_iter().map(|key| key.index).collect();
     }
@@ -40,10 +36,6 @@ impl SwitchMap {
     pub fn unmark(&mut self, indexes: impl IntoIterator<Item = u16>) {
         let drop: Vec<u16> = indexes.into_iter().collect();
         self.ultra.retain(|index| !drop.contains(index));
-    }
-
-    pub fn clear(&mut self) {
-        self.ultra.clear();
     }
 
     /// Si la tecla está en el mapa y el teclado trae id 2, se muestra como Jade Ultra.

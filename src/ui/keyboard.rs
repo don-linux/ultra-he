@@ -62,7 +62,7 @@ pub fn paint(app: &mut App, ui: &mut egui::Ui) {
             canvas.min + Vec2::new(drawn.x, drawn.y),
             Vec2::new(drawn.w, drawn.h),
         );
-        let response = ui.interact(key_rect, ui.id().with(key.index), Sense::click());
+        let response = ui.interact(key_rect, ui.scope_id().with(key.index), Sense::click());
         if response.clicked() {
             if shift {
                 if !app.selected.insert(key.index) {

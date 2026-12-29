@@ -7,13 +7,11 @@ license = "MIT"
 publish = false
 
 [dependencies]
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-hidapi = { version = "2.6.3", default-features = false, features = ["linux-native"] }
-eframe = { version = "=0.36.2", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
-egui = "=0.36.2"
-egui_extras = { version = "=0.36.2", features = ["svg"] }
-rfd = "0.15"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+hidapi = { version = "2.6.7", default-features = false, features = ["linux-native"] }
+eframe = { version = "=0.38.1", default-features = false, features = ["clipboard", "default_fonts", "glow", "wayland", "x11"] }
+rfd = "0.18"
 
 [profile.release]
 lto = false
@@ -25,7 +23,7 @@ copyright = "2026, hekit contributors"
 license-file = ["LICENSE"]
 section = "utils"
 priority = "optional"
-depends = "$auto, udev, libxkbcommon0, libxkbcommon-x11-0, libxcb1, libssl3"
+depends = "$auto, udev, libxkbcommon0, libxkbcommon-x11-0, libxcb1, libdbus-1-3"
 extended-description = "Configura el AULA MINI 60 HE PRO: actuación, Rapid Trigger, capa Fn, mapa de teclas y luz guardada en el teclado. Al instalarse copia la regla udev y la recarga."
 assets = [
   ["target/release/hekit", "usr/bin/", "755"],
@@ -51,8 +49,8 @@ post_uninstall_script = "packaging/rpm/postun"
 [package.metadata.generate-rpm.requires]
 udev = "*"
 # Linked libraries are discovered by auto-req. These are the ones the .deb
-# names and ldd does not, because eframe opens them at run time.
-"libssl.so.3()(64bit)" = "*"
+# names and ldd does not, because eframe and rfd open them at run time.
+"libdbus-1.so.3()(64bit)" = "*"
 "libxcb.so.1()(64bit)" = "*"
 "libxkbcommon.so.0()(64bit)" = "*"
 "libxkbcommon-x11.so.0()(64bit)" = "*"

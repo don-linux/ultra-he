@@ -169,21 +169,6 @@ impl Board {
         Ok(())
     }
 
-    pub fn set_switch(&mut self, index: usize, choice: SwitchChoice) -> Result<()> {
-        let max = self.cap_of(choice)?;
-        let record = self.slot_mut(index)?;
-        if record.trip > max || record.rt_press > max || record.rt_release > max {
-            return Err(Error::OutOfRange {
-                field: "eje",
-                detail: "baja la actuación o el rapid trigger antes de cambiar a un tope menor"
-                    .into(),
-            });
-        }
-        record.axis_type = choice.axis_byte();
-        self.choice[index] = choice;
-        Ok(())
-    }
-
     pub fn set_trip(&mut self, index: usize, trip: u16) -> Result<()> {
         let choice = self.choice[index];
         let max = self.cap_of(choice)?;

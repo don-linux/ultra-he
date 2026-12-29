@@ -47,16 +47,6 @@ impl Event {
     }
 }
 
-pub fn check_delay(delay_ms: u32) -> Result<u16> {
-    if delay_ms > u16::MAX as u32 {
-        return Err(Error::OutOfRange {
-            field: "retardo de macro",
-            detail: format!("{delay_ms} ms"),
-        });
-    }
-    Ok(delay_ms as u16)
-}
-
 pub fn encode_body(events: &[Event]) -> Result<Vec<u8>> {
     if events.len() > (u16::MAX as usize) / 2 {
         return Err(Error::OutOfRange {

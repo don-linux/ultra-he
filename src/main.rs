@@ -30,7 +30,7 @@ fn main() -> eframe::Result<()> {
     }
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Glow,
-        viewport: egui::ViewportBuilder::default()
+        viewport: eframe::egui::ViewportBuilder::default()
             .with_inner_size([1180.0, 760.0])
             .with_min_inner_size([720.0, 520.0])
             .with_title("hekit — MINI 60 HE PRO"),
