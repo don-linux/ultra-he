@@ -50,4 +50,4 @@ Ghidra 12.2 sin interfaz, procesador `ARM:LE:32:Cortex`, `BinaryLoader` con base
 
 ## Repetirlo con otra versión
 
-Comparar primero el SHA-256 y la versión en `update.json`. Si cambia, comprobar en este orden: las direcciones base de `E344`, el tamaño libre tras macros y actuación, y las tasas de `443C`. hekit avisa si el teclado trae un firmware distinto del 1.55.
+Comparar primero el SHA-256 y la versión en `update.json`. Si cambia, comprobar en este orden: las direcciones base de `E344`, el tamaño libre tras macros y actuación, y las tasas de `443C`. Ultra HE avisa si el teclado trae un firmware distinto del 1.55.

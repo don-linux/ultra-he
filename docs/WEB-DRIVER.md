@@ -1,6 +1,6 @@
 # El driver web (hec)
 
-AULA no publica un programa de escritorio: la descarga oficial lleva a `https://hec.aulacn.com/`, una página que habla con el teclado por WebHID. Es la referencia de lo que hekit tiene que poder hacer. Su código es de AULA y no está en el repositorio.
+AULA no publica un programa de escritorio: la descarga oficial lleva a `https://hec.aulacn.com/`, una página que habla con el teclado por WebHID. Es la referencia de lo que Ultra HE tiene que poder hacer. Su código es de AULA y no está en el repositorio.
 
 Lo de aquí sale de `app.c35ca532.js`, leído el 2026-12-29. El nombre lleva un hash: si cambia, el archivo es otro.
 
@@ -8,9 +8,9 @@ Lo de aquí sale de `app.c35ca532.js`, leído el 2026-12-29. El nombre lleva un 
 - `axial.json`: nombre de cada modelo de eje.
 - El mapa del teclado y sus nombres están dentro del propio `app.js`.
 
-## En qué se diferencia hekit
+## En qué se diferencia Ultra HE
 
-| hec | hekit | Por qué |
+| hec | Ultra HE | Por qué |
 | --- | --- | --- |
 | Manda la tabla entera al cambiar una tecla | Solo los bytes que cambian | Cada trama borra una página de flash |
 | Modificadores como código HID (`E0`–`E7`) en el mapa de teclas | Como máscara | El firmware 1.55 no reconoce el código: la tecla no cambia |
@@ -42,4 +42,4 @@ Un JSON con las tablas tal como hec las tenía en memoria:
 | `zone` | Zonas muertas: `topValue` y `bottomValue` |
 | `productId`, `deviceName` | De qué teclado es. Por el receptor, 65278 (`FEFE`) |
 
-Los bytes van como lista o como objeto `{"0": 1}`, y lo que no llegó a leer es `null`. Cómo lo importa hekit está en [PROFILES.md](PROFILES.md).
+Los bytes van como lista o como objeto `{"0": 1}`, y lo que no llegó a leer es `null`. Cómo lo importa Ultra HE está en [PROFILES.md](PROFILES.md).

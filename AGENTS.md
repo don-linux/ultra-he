@@ -1,9 +1,10 @@
-# hekit
+# Ultra HE
 
 Configurador de escritorio del teclado **AULA MINI 60 HE PRO**. Sustituye en local a `hec.aulacn.com`.
 
 - Solo Linux x86-64, desde Debian 13. Nada de Windows ni macOS, tampoco condicionado.
 - Solo este teclado. No se generaliza a otros modelos.
+- El nombre es «Ultra HE» en los textos y `ultra-he` en comandos, paquetes y archivos. `hekit` solo nombra a la versión 1.0.0.
 - Textos de la ventana, comentarios y documentos en español. Nombres del código y commits, en inglés.
 
 ## Documentos

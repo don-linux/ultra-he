@@ -28,10 +28,10 @@ impl fmt::Display for Error {
         match self {
             Self::NoKeyboard => f.write_str("No hay un MINI 60 HE PRO conectado."),
             Self::NoPermission => f.write_str(
-                "El teclado está conectado, pero falta permiso para abrirlo. Instala el paquete de hekit o su regla udev y vuelve a enchufarlo.",
+                "El teclado está conectado, pero falta permiso para abrirlo. Instala el paquete de Ultra HE o su regla udev y vuelve a enchufarlo.",
             ),
             Self::UnknownRevision => f.write_str(
-                "Esta revisión del teclado (80B2) no está comprobada, así que hekit no la abre.",
+                "Esta revisión del teclado (80B2) no está comprobada, así que Ultra HE no la abre.",
             ),
             Self::Link(detail) => write!(f, "Se perdió la conexión con el teclado: {detail}"),
             Self::Timeout => f.write_str("El teclado no respondió. Vuelve a intentarlo."),

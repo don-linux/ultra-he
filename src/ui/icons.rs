@@ -30,7 +30,7 @@ impl Icon {
     /// Un téxel por píxel de `size` puntos. Cada tamaño se sube una vez y se conserva.
     fn texture(self, ctx: &Context, size: f32) -> TextureHandle {
         let pixels = ((size * ctx.pixels_per_point()).round() as usize).clamp(1, MASK);
-        let id = Id::unique(("hekit-icon", self, pixels));
+        let id = Id::unique(("ultra-he-icon", self, pixels));
         if let Some(texture) = ctx.data(|data| data.get_temp::<TextureHandle>(id)) {
             return texture;
         }

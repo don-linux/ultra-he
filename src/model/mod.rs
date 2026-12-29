@@ -1,7 +1,7 @@
 //! La configuración del teclado: los bytes de sus tablas y cómo leerlos.
 //!
 //! Los bytes son la única verdad. Cada módulo traduce un registro a un tipo y de vuelta,
-//! y solo cambia los bytes que entiende: lo que hekit no conoce se queda como estaba.
+//! y solo cambia los bytes que entiende: lo que Ultra HE no conoce se queda como estaba.
 
 mod action;
 mod actuation;

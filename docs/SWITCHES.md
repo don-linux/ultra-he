@@ -18,7 +18,7 @@ Los nombres vienen del driver web y los recorridos, del firmware 1.55. Es el rec
 
 **El de fábrica** lo dice el modelo que devuelve el teclado: 15 es el eje 6 y cualquier otro, el 7. Los dos recorren lo mismo.
 
-**Jade Ultra** no existe para el teclado. hekit lo guarda como Jade Pro, no deja pasar de 3.20 mm y anota qué teclas lo llevan en `~/.config/hekit/switch-map.json` y en cada perfil.
+**Jade Ultra** no existe para el teclado. Ultra HE lo guarda como Jade Pro, no deja pasar de 3.20 mm y anota qué teclas lo llevan en `~/.config/ultra-he/switch-map.json` y en cada perfil.
 
 **Cambiar el eje borra la calibración de esa tecla.** Hay que calibrarla después.
 

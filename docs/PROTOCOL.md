@@ -15,7 +15,7 @@ Cada dato lleva su fuente:
 | Trama | 64 bytes, 56 útiles | 32 bytes, 24 útiles |
 | Interfaz USB | `02` (T) | sin verificar |
 
-Otros modelos comparten el PID `80A2` (H: K87, F68 PRO, A80RT…), y `FEFE` es un PID genérico de receptores. Por eso hekit exige que el nombre del producto contenga `MINI 60 HE PRO` en los dos enlaces. El PID `80B2` aparece en hec como otra revisión del mismo teclado; no hay firmware ni captura suya, así que se rechaza.
+Otros modelos comparten el PID `80A2` (H: K87, F68 PRO, A80RT…), y `FEFE` es un PID genérico de receptores. Por eso Ultra HE exige que el nombre del producto contenga `MINI 60 HE PRO` en los dos enlaces. El PID `80B2` aparece en hec como otra revisión del mismo teclado; no hay firmware ni captura suya, así que se rechaza.
 
 ## Trama
 
@@ -40,11 +40,11 @@ La petición empieza por `AA` y la respuesta por `55`. El firmware copia la peti
 | Actuación | `17` | `27` | `B600` | 1024 | **código** (`BA00`) |
 | DKS | `18` | `28` | `B200` | 1024 | actuación |
 
-Una escritura fuera de rango puede inutilizar el teclado. En hekit, `device::frame` es el único sitio que arma tramas y rechaza cualquier rango que no quepa en su tabla.
+Una escritura fuera de rango puede inutilizar el teclado. En Ultra HE, `device::frame` es el único sitio que arma tramas y rechaza cualquier rango que no quepa en su tabla.
 
 ### Coste de cada escritura
 
-Por cada trama de escritura, el firmware lee la página de flash de 512 bytes, la borra y la vuelve a grabar (F). Tarda unos 17 ms (T). hec reenvía la tabla entera al cambiar una sola tecla: diez borrados de la misma página. hekit manda solo los bytes que cambian.
+Por cada trama de escritura, el firmware lee la página de flash de 512 bytes, la borra y la vuelve a grabar (F). Tarda unos 17 ms (T). hec reenvía la tabla entera al cambiar una sola tecla: diez borrados de la misma página. Ultra HE manda solo los bytes que cambian.
 
 ### Avisos que nadie pidió
 
@@ -53,7 +53,7 @@ Por cada trama de escritura, el firmware lee la página de flash de 512 bytes, l
 
 Quien espere una respuesta tiene que descartarlos, junto con las respuestas tardías de una petición anterior.
 
-### Comandos que hekit no envía
+### Comandos que Ultra HE no envía
 
 | Comando | Efecto (F) |
 | --- | --- |
@@ -108,13 +108,13 @@ El firmware 1.55 no lee los bytes 4, 6, 7, 10, 12 y 13. La lectura del byte 15 d
 | `0C` | 0, HID A, HID B | Rappy Snappy: gana la más hundida; a más de 3 mm valen las dos | no |
 | `0D` | id de 24 bits | Función del teclado (1–22) | sí |
 
-**Modificadores.** El byte 1 es una máscara: 1 Ctrl, 2 Mayús, 4 Alt, 8 Win, y de `10` a `80` los derechos. Mod-Tap y macros, en cambio, usan el código HID (`E0`–`E7`) (F). hec escribe el código HID (`E0`–`E7`) en ese byte y el firmware 1.55 no lo reconoce: la tecla se queda como estaba. hekit escribe la máscara y, al importar, convierte la forma de hec.
+**Modificadores.** El byte 1 es una máscara: 1 Ctrl, 2 Mayús, 4 Alt, 8 Win, y de `10` a `80` los derechos. Mod-Tap y macros, en cambio, usan el código HID (`E0`–`E7`) (F). hec escribe el código HID (`E0`–`E7`) en ese byte y el firmware 1.55 no lo reconoce: la tecla se queda como estaba. Ultra HE escribe la máscara y, al importar, convierte la forma de hec.
 
 **SOCD**, cuando las dos teclas están pulsadas: 1 gana A, 2 gana B, 3 gana la última, 4 ninguna.
 
-**Funciones del teclado** (`0D`), en `model::action::FUNCTIONS`: 1 restaurar de fábrica, 2–4 Bluetooth, 5 receptor de 2.4 GHz, 6 fila F, 7 batería, 8–10 modo Windows, Mac y Android, 11–17 luz, 18–21 atajos de ventanas, 22 bloquear Win. hekit enseña la 1 donde está (Fn + Esc), pero no deja ponerla en otra tecla. En Fn + Esc hace dos cosas (F, `137C8`): un toque sin cable cambia el byte 15 de los ajustes globales, y mantenerla tres segundos restaura el teclado.
+**Funciones del teclado** (`0D`), en `model::action::FUNCTIONS`: 1 restaurar de fábrica, 2–4 Bluetooth, 5 receptor de 2.4 GHz, 6 fila F, 7 batería, 8–10 modo Windows, Mac y Android, 11–17 luz, 18–21 atajos de ventanas, 22 bloquear Win. Ultra HE enseña la 1 donde está (Fn + Esc), pero no deja ponerla en otra tecla. En Fn + Esc hace dos cosas (F, `137C8`): un toque sin cable cambia el byte 15 de los ajustes globales, y mantenerla tres segundos restaura el teclado.
 
-**Capa Fn (F).** La tabla de fábrica tiene 75 registros y es la misma en modo Windows y Mac. F1–F12 (índices 17–28) se pueden cambiar, aunque hec las bloquea; con «Fila F» activa el teclado mira los índices 1–12. La propia tecla Fn (índice 85, HID `AF`) también es un registro: si se le asigna otra cosa, el teclado se queda sin capa Fn, y por eso hekit no lo permite.
+**Capa Fn (F).** La tabla de fábrica tiene 75 registros y es la misma en modo Windows y Mac. F1–F12 (índices 17–28) se pueden cambiar, aunque hec las bloquea; con «Fila F» activa el teclado mira los índices 1–12. La propia tecla Fn (índice 85, HID `AF`) también es un registro: si se le asigna otra cosa, el teclado se queda sin capa Fn, y por eso Ultra HE no lo permite.
 
 **Lectura de Fn.** Por cable, el teclado rellena los registros vacíos con las funciones de fábrica; por el receptor devuelve lo que hay en flash (F). Escribir la tabla leída por cable fijaría esos valores, otra razón para enviar solo lo que cambia.
 
@@ -164,7 +164,7 @@ El firmware 1.55 no lee los bytes 4–7 ni el 12: el «segundo color» de hec no
 - Un color fijo propio se lee como `FF FF FF` multicolor. hec lo pierde así al reconectar.
 - Con multicolor activo también se lee `FF FF FF`, aunque se guardara otro color.
 
-La copia guardada sí se puede leer: `12` con offset `0200` cae en `9800`. hekit la usa para recuperar el color cuando el efecto activo coincide con el guardado.
+La copia guardada sí se puede leer: `12` con offset `0200` cae en `9800`. Ultra HE la usa para recuperar el color cuando el efecto activo coincide con el guardado.
 
 Color por tecla (`14`, `24`): 128 registros `índice, R, G, B`.
 

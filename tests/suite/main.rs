@@ -1,4 +1,4 @@
-//! hekit contra un teclado simulado. Ver `docs/TESTING.md`.
+//! Ultra HE contra un teclado simulado. Ver `docs/TESTING.md`.
 
 mod device;
 mod fake;

@@ -1,4 +1,4 @@
-//! Los archivos que hekit guarda en el disco.
+//! Los archivos que Ultra HE guarda en el disco.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -40,7 +40,7 @@ pub fn save(path: &Path, text: &str) -> Result<()> {
     })
 }
 
-/// Dónde guarda hekit lo suyo.
+/// Dónde guarda Ultra HE lo suyo.
 #[derive(Debug, Clone)]
 pub struct Folders {
     /// Un respaldo por escritura.
@@ -55,11 +55,11 @@ impl Folders {
             std::env::var_os(variable)
                 .map(PathBuf::from)
                 .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(fallback)))
-                .map(|base| base.join("hekit"))
+                .map(|base| base.join("ultra-he"))
                 .ok_or_else(|| Error::File("No se encontró tu carpeta personal.".to_owned()))
         };
         Ok(Self {
-            backups: match std::env::var_os("HEKIT_BACKUP_DIR") {
+            backups: match std::env::var_os("ULTRA_HE_BACKUP_DIR") {
                 Some(folder) => PathBuf::from(folder),
                 None => under("XDG_DATA_HOME", ".local/share")?.join("backups"),
             },

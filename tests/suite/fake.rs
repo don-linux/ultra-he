@@ -4,9 +4,9 @@
 use std::collections::VecDeque;
 use std::time::Duration;
 
-use hekit::Result;
-use hekit::device::{Frame, Keyboard, Link, Transport};
-use hekit::model::{Key, Layer, factory_action, keys};
+use ultra_he::Result;
+use ultra_he::device::{Frame, Keyboard, Link, Transport};
+use ultra_he::model::{Key, Layer, factory_action, keys};
 
 pub const KEYS: usize = 0x9600;
 pub const LIGHT: usize = 0x9800;
@@ -148,7 +148,7 @@ impl Transport for &mut Fake {
             }
             0x64 => self.calibrating = true,
             0x65 => self.calibrating = false,
-            _ => panic!("el firmware haría algo que hekit no debe pedir: {command:02X}"),
+            _ => panic!("el firmware haría algo que Ultra HE no debe pedir: {command:02X}"),
         }
         self.queue.extend(self.noise.iter().cloned());
         if self.lose > 0 {

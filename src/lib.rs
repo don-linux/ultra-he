@@ -1,7 +1,7 @@
-//! Lo que hekit sabe del AULA MINI 60 HE PRO, sin la ventana.
+//! Lo que Ultra HE sabe del AULA MINI 60 HE PRO, sin la ventana.
 
 #[cfg(not(target_os = "linux"))]
-compile_error!("hekit solo funciona en Linux");
+compile_error!("Ultra HE solo funciona en Linux");
 
 pub mod device;
 pub mod error;

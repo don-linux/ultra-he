@@ -1,5 +1,5 @@
 [package]
-name = "hekit"
+name = "ultra-he"
 version = "2.0.0"
 edition = "2024"
 rust-version = "1.101"
@@ -50,8 +50,8 @@ allow_attributes = "warn"
 allow_attributes_without_reason = "warn"
 
 [package.metadata.deb]
-maintainer = "hekit <hekit@localhost>"
-copyright = "2026, hekit contributors"
+maintainer = "Ultra HE <ultra-he@localhost>"
+copyright = "2026, Ultra HE contributors"
 license-file = ["LICENSE"]
 section = "utils"
 priority = "optional"
@@ -65,26 +65,26 @@ extended-description = """\
 Cambia lo que hace cada tecla, su actuación, Rapid Trigger, macros, luz y calibración. \
 Todo se guarda en el teclado. No necesita internet ni permisos de root."""
 assets = [
-  ["target/release/hekit", "usr/bin/", "755"],
-  ["udev/70-aula-mini60.rules", "usr/lib/udev/rules.d/70-hekit.rules", "644"],
-  ["packaging/hekit.desktop", "usr/share/applications/hekit.desktop", "644"],
-  ["assets/icon.svg", "usr/share/icons/hicolor/scalable/apps/hekit.svg", "644"],
+  ["target/release/ultra-he", "usr/bin/", "755"],
+  ["udev/70-aula-mini60.rules", "usr/lib/udev/rules.d/70-ultra-he.rules", "644"],
+  ["packaging/ultra-he.desktop", "usr/share/applications/ultra-he.desktop", "644"],
+  ["assets/icon.svg", "usr/share/icons/hicolor/scalable/apps/ultra-he.svg", "644"],
   # La letra y los iconos van dentro del binario, y su licencia tiene que acompañarlos.
-  ["assets/fonts/ubuntu-sans/LICENCE.txt", "usr/share/doc/hekit/LICENSE.ubuntu-sans", "644"],
-  ["assets/icons/LICENSE.txt", "usr/share/doc/hekit/LICENSE.phosphor", "644"],
+  ["assets/fonts/ubuntu-sans/LICENCE.txt", "usr/share/doc/ultra-he/LICENSE.ubuntu-sans", "644"],
+  ["assets/icons/LICENSE.txt", "usr/share/doc/ultra-he/LICENSE.phosphor", "644"],
 ]
 maintainer-scripts = "packaging/deb/"
 
 [package.metadata.generate-rpm]
 summary = "Configurador Linux para el teclado AULA MINI 60 HE PRO"
 assets = [
-  { source = "target/release/hekit", dest = "/usr/bin/hekit", mode = "755" },
-  { source = "udev/70-aula-mini60.rules", dest = "/usr/lib/udev/rules.d/70-hekit.rules", mode = "644" },
-  { source = "packaging/hekit.desktop", dest = "/usr/share/applications/hekit.desktop", mode = "644" },
-  { source = "assets/icon.svg", dest = "/usr/share/icons/hicolor/scalable/apps/hekit.svg", mode = "644" },
-  { source = "LICENSE", dest = "/usr/share/licenses/hekit/LICENSE", mode = "644" },
-  { source = "assets/fonts/ubuntu-sans/LICENCE.txt", dest = "/usr/share/licenses/hekit/LICENSE.ubuntu-sans", mode = "644" },
-  { source = "assets/icons/LICENSE.txt", dest = "/usr/share/licenses/hekit/LICENSE.phosphor", mode = "644" },
+  { source = "target/release/ultra-he", dest = "/usr/bin/ultra-he", mode = "755" },
+  { source = "udev/70-aula-mini60.rules", dest = "/usr/lib/udev/rules.d/70-ultra-he.rules", mode = "644" },
+  { source = "packaging/ultra-he.desktop", dest = "/usr/share/applications/ultra-he.desktop", mode = "644" },
+  { source = "assets/icon.svg", dest = "/usr/share/icons/hicolor/scalable/apps/ultra-he.svg", mode = "644" },
+  { source = "LICENSE", dest = "/usr/share/licenses/ultra-he/LICENSE", mode = "644" },
+  { source = "assets/fonts/ubuntu-sans/LICENCE.txt", dest = "/usr/share/licenses/ultra-he/LICENSE.ubuntu-sans", mode = "644" },
+  { source = "assets/icons/LICENSE.txt", dest = "/usr/share/licenses/ultra-he/LICENSE.phosphor", mode = "644" },
 ]
 post_install_script = "packaging/rpm/post"
 post_uninstall_script = "packaging/rpm/postun"

@@ -103,9 +103,9 @@ pub fn run() -> eframe::Result {
     let icon =
         eframe::icon_data::from_png_bytes(include_bytes!(concat!(env!("OUT_DIR"), "/icon.png")));
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("hekit")
-        // Con este nombre el escritorio busca `hekit.desktop` y su icono.
-        .with_app_id("hekit")
+        .with_title("Ultra HE")
+        // Con este nombre el escritorio busca `ultra-he.desktop` y su icono.
+        .with_app_id("ultra-he")
         .with_inner_size([1180.0, 780.0])
         .with_min_inner_size([940.0, 620.0]);
     if let Ok(icon) = icon {
@@ -119,7 +119,7 @@ pub fn run() -> eframe::Result {
         ..Default::default()
     };
     eframe::run_native(
-        "hekit",
+        "ultra-he",
         options,
         Box::new(move |creation| {
             let source = Source {
@@ -473,7 +473,7 @@ impl App {
             ),
             Dialog::Calibrate => (
                 "¿Empezar a calibrar?",
-                "El teclado deja de escribir hasta que termines, así que ten el ratón a mano. La calibración anterior de las teclas que pulses se reemplaza y no está en los respaldos. Si hekit se cerrara de golpe, desconecta el teclado y vuelve a conectarlo.",
+                "El teclado deja de escribir hasta que termines, así que ten el ratón a mano. La calibración anterior de las teclas que pulses se reemplaza y no está en los respaldos. Si Ultra HE se cerrara de golpe, desconecta el teclado y vuelve a conectarlo.",
                 "Empezar",
             ),
         };

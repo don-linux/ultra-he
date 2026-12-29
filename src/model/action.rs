@@ -36,7 +36,7 @@ pub enum Action {
         b: u8,
     },
     Function(u8),
-    /// Bytes que hekit no reconoce. Se escriben tal como vinieron.
+    /// Bytes que Ultra HE no reconoce. Se escriben tal como vinieron.
     Unknown([u8; 4]),
 }
 

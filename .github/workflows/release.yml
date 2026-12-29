@@ -130,7 +130,7 @@ jobs:
       - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with: # zizmor: ignore[superfluous-actions]
           files: dist/*
-          name: hekit ${{ github.ref_name }}
+          name: Ultra HE ${{ github.ref_name }}
           # Handwritten notes committed with the tag, not a generated summary.
           body_path: docs/release-notes/${{ github.ref_name }}.md
           generate_release_notes: false

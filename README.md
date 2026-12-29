@@ -1,4 +1,4 @@
-# hekit
+# Ultra HE
 
 Configura el teclado **AULA MINI 60 HE PRO** en Linux, sin navegador ni internet.
 
@@ -24,13 +24,13 @@ Descarga el paquete de la [última versión](https://github.com/don-linux/ultra-
 **Debian 13, Ubuntu 24.04 o posterior**
 
 ```sh
-sudo apt install ./hekit-*.deb
+sudo apt install ./ultra-he-*.deb
 ```
 
 **Fedora 40 o posterior**
 
 ```sh
-sudo dnf install ./hekit-*.rpm
+sudo dnf install ./ultra-he-*.rpm
 ```
 
 Después desconecta el teclado y vuelve a conectarlo una vez.
@@ -38,15 +38,15 @@ Después desconecta el teclado y vuelve a conectarlo una vez.
 También hay un AppImage que no se instala. La primera vez hay que darle permiso para usar el teclado:
 
 ```sh
-chmod +x hekit-*.AppImage
-./hekit-*.AppImage --appimage-extract usr/lib/udev/rules.d/70-hekit.rules
-sudo cp squashfs-root/usr/lib/udev/rules.d/70-hekit.rules /etc/udev/rules.d/
+chmod +x ultra-he-*.AppImage
+./ultra-he-*.AppImage --appimage-extract usr/lib/udev/rules.d/70-ultra-he.rules
+sudo cp squashfs-root/usr/lib/udev/rules.d/70-ultra-he.rules /etc/udev/rules.d/
 sudo udevadm control --reload-rules
 ```
 
 ## Usar
 
-Conecta el teclado por cable o con su receptor de 2.4 GHz y abre **hekit**. Haz los cambios que quieras y pulsa **Escribir**: hasta entonces, el teclado no cambia.
+Conecta el teclado por cable o con su receptor de 2.4 GHz y abre **Ultra HE**. Haz los cambios que quieras y pulsa **Escribir**: hasta entonces, el teclado no cambia.
 
 Por Bluetooth no se puede configurar.
 

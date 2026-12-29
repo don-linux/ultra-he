@@ -8,10 +8,10 @@ use std::time::{Duration, Instant};
 use eframe::egui::Modifiers;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use hekit::Result;
-use hekit::device::{Frame, Keyboard, Link, Transport};
-use hekit::storage::Folders;
-use hekit::ui::{App, Source};
+use ultra_he::Result;
+use ultra_he::device::{Frame, Keyboard, Link, Transport};
+use ultra_he::storage::Folders;
+use ultra_he::ui::{App, Source};
 
 use crate::fake::{Fake, KEYS};
 
@@ -51,7 +51,7 @@ struct Window {
 
 impl Window {
     fn open(name: &str) -> Self {
-        let folder = std::env::temp_dir().join(format!("hekit-{name}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("ultra-he-{name}-{}", std::process::id()));
         let keyboard = Shared(Arc::new(Mutex::new(Fake::new(Link::Cable))));
         let (port, folders) = (
             keyboard.clone(),

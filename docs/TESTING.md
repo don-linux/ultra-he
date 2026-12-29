@@ -28,4 +28,4 @@ A mano queda lo que nadie puede simular: calibrar, el receptor de 2.4 GHz y que 
 
 ## Qué merece un test
 
-Lo que hekit hace con el teclado o con los archivos del usuario. No lo que ya prueban serde o egui, ni constantes. Un error corregido lleva un test que fallaba antes. Para comprobar una variante, `assert_matches!`.
+Lo que Ultra HE hace con el teclado o con los archivos del usuario. No lo que ya prueban serde o egui, ni constantes. Un error corregido lleva un test que fallaba antes. Para comprobar una variante, `assert_matches!`.

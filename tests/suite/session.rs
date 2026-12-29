@@ -1,9 +1,9 @@
-use hekit::device::{self, Link, Snapshot};
-use hekit::model::{
+use ultra_he::device::{self, Link, Snapshot};
+use ultra_he::model::{
     Action, FN_KEY, Input, Key, Layer, MacroEvent, Socd, Switch, Table, factory_action, keys,
 };
-use hekit::profile;
-use hekit::session::Session;
+use ultra_he::profile;
+use ultra_he::session::Session;
 
 use crate::fake::Fake;
 

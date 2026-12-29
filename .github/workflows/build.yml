@@ -1,6 +1,6 @@
 name: Build
 
-# The single definition of how hekit is compiled and packaged. ci.yml calls
+# The single definition of how Ultra HE is compiled and packaged. ci.yml calls
 # it for every pull request and release.yml for every v* tag, so a release
 # ships exactly what the pull request already built. Linux x86-64 only.
 on:
@@ -69,14 +69,14 @@ jobs:
         run: |
           set -Eeuo pipefail
           version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')"
-          test "$("target/${TARGET}/release/hekit" --version)" = "hekit $version"
+          test "$("target/${TARGET}/release/ultra-he" --version)" = "ultra-he $version"
           # For the installed copies further down.
           echo "VERSION=$version" >> "$GITHUB_ENV"
 
       # cargo-deb strips its own copy. Strip once so the archive, the
       # AppImage, the .deb and the .rpm all ship the same binary.
       - name: Strip
-        run: strip --strip-unneeded "target/${TARGET}/release/hekit"
+        run: strip --strip-unneeded "target/${TARGET}/release/ultra-he"
 
       - name: Packaging tools
         run: |
@@ -106,20 +106,20 @@ jobs:
           tool: cargo-deb@3.8.0,cargo-generate-rpm@0.21.1
 
       - name: Desktop file
-        run: desktop-file-validate packaging/hekit.desktop
+        run: desktop-file-validate packaging/ultra-he.desktop
 
       - name: Archive
         run: |
           set -Eeuo pipefail
-          name="hekit-${LABEL}-$TARGET"
+          name="ultra-he-${LABEL}-$TARGET"
           icons="dist/$name/share/icons/hicolor/scalable/apps"
           mkdir -p "dist/$name/share/applications" "dist/$name/udev" "$icons"
-          cp "target/$TARGET/release/hekit" LICENSE "dist/$name/"
+          cp "target/$TARGET/release/ultra-he" LICENSE "dist/$name/"
           cp assets/fonts/ubuntu-sans/LICENCE.txt "dist/$name/LICENSE.ubuntu-sans"
           cp assets/icons/LICENSE.txt "dist/$name/LICENSE.phosphor"
-          cp packaging/hekit.desktop "dist/$name/share/applications/"
-          cp assets/icon.svg "$icons/hekit.svg"
-          cp udev/70-aula-mini60.rules "dist/$name/udev/70-hekit.rules"
+          cp packaging/ultra-he.desktop "dist/$name/share/applications/"
+          cp assets/icon.svg "$icons/ultra-he.svg"
+          cp udev/70-aula-mini60.rules "dist/$name/udev/70-ultra-he.rules"
           tar czf "dist/$name.tar.gz" -C dist "$name"
           rm -rf "dist/$name"
 
@@ -127,13 +127,13 @@ jobs:
         run: |
           set -Eeuo pipefail
           cargo deb --no-build --target "$TARGET" \
-            --output "dist/hekit-${LABEL}-x86_64.deb"
+            --output "dist/ultra-he-${LABEL}-x86_64.deb"
 
       - name: RPM package
         run: |
           set -Eeuo pipefail
           cargo generate-rpm --target "$TARGET" \
-            --output "dist/hekit-${LABEL}-x86_64.rpm"
+            --output "dist/ultra-he-${LABEL}-x86_64.rpm"
 
       # No system libraries inside: the app loads the windowing and graphics
       # libraries of the machine it runs on, as the AppImage excludelist advises.
@@ -144,49 +144,49 @@ jobs:
           set -Eeuo pipefail
           appdir="$RUNNER_TEMP/AppDir"
           mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" "$appdir/usr/lib/udev/rules.d"
-          cp "target/$TARGET/release/hekit" "$appdir/usr/bin/"
-          cp udev/70-aula-mini60.rules "$appdir/usr/lib/udev/rules.d/70-hekit.rules"
+          cp "target/$TARGET/release/ultra-he" "$appdir/usr/bin/"
+          cp udev/70-aula-mini60.rules "$appdir/usr/lib/udev/rules.d/70-ultra-he.rules"
           cp LICENSE "$appdir/"
           cp assets/fonts/ubuntu-sans/LICENCE.txt "$appdir/LICENSE.ubuntu-sans"
           cp assets/icons/LICENSE.txt "$appdir/LICENSE.phosphor"
           mkdir -p "$appdir/usr/share/icons/hicolor/scalable/apps"
-          cp assets/icon.svg "$appdir/usr/share/icons/hicolor/scalable/apps/hekit.svg"
-          cp packaging/hekit.desktop "$appdir/usr/share/applications/"
+          cp assets/icon.svg "$appdir/usr/share/icons/hicolor/scalable/apps/ultra-he.svg"
+          cp packaging/ultra-he.desktop "$appdir/usr/share/applications/"
           # appimagetool looks for the desktop file and its icon at the top.
-          cp assets/icon.svg "$appdir/hekit.svg"
-          cp packaging/hekit.desktop "$appdir/"
-          ln -sfn hekit.svg "$appdir/.DirIcon"
-          ln -sfn usr/bin/hekit "$appdir/AppRun"
+          cp assets/icon.svg "$appdir/ultra-he.svg"
+          cp packaging/ultra-he.desktop "$appdir/"
+          ln -sfn ultra-he.svg "$appdir/.DirIcon"
+          ln -sfn usr/bin/ultra-he "$appdir/AppRun"
           # The runner has no FUSE; extract-and-run avoids needing it.
           APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 appimagetool --no-appstream \
-            "$appdir" "dist/hekit-${LABEL}-x86_64.AppImage"
+            "$appdir" "dist/ultra-he-${LABEL}-x86_64.AppImage"
 
       - name: Check the packages
         run: |
           set -Eeuo pipefail
-          deb="dist/hekit-${LABEL}-x86_64.deb"
-          rpm="dist/hekit-${LABEL}-x86_64.rpm"
-          appimage="dist/hekit-${LABEL}-x86_64.AppImage"
-          archive="dist/hekit-${LABEL}-$TARGET.tar.gz"
+          deb="dist/ultra-he-${LABEL}-x86_64.deb"
+          rpm="dist/ultra-he-${LABEL}-x86_64.rpm"
+          appimage="dist/ultra-he-${LABEL}-x86_64.AppImage"
+          archive="dist/ultra-he-${LABEL}-$TARGET.tar.gz"
 
-          tar tzf "$archive" | grep -F "udev/70-hekit.rules"
-          tar tzf "$archive" | grep -F "share/applications/hekit.desktop"
-          tar tzf "$archive" | grep -F "apps/hekit.svg"
+          tar tzf "$archive" | grep -F "udev/70-ultra-he.rules"
+          tar tzf "$archive" | grep -F "share/applications/ultra-he.desktop"
+          tar tzf "$archive" | grep -F "apps/ultra-he.svg"
 
           dpkg-deb --info "$deb"
           dpkg-deb --contents "$deb"
-          dpkg-deb --contents "$deb" | grep -F 'usr/lib/udev/rules.d/70-hekit.rules'
-          dpkg-deb --contents "$deb" | grep -F 'usr/share/applications/hekit.desktop'
+          dpkg-deb --contents "$deb" | grep -F 'usr/lib/udev/rules.d/70-ultra-he.rules'
+          dpkg-deb --contents "$deb" | grep -F 'usr/share/applications/ultra-he.desktop'
           if dpkg-deb --contents "$deb" | grep -F 'usr/lib/x86_64-linux-gnu/udev'; then
             echo "::error::udev rule was redirected into the multiarch lib dir" >&2
             exit 1
           fi
           # Proves every declared dependency resolves on the oldest supported Ubuntu.
           sudo apt-get install -y "./$deb"
-          test -x /usr/bin/hekit
-          test -f /usr/lib/udev/rules.d/70-hekit.rules
-          test -f /usr/share/applications/hekit.desktop
-          test -f /usr/share/icons/hicolor/scalable/apps/hekit.svg
+          test -x /usr/bin/ultra-he
+          test -f /usr/lib/udev/rules.d/70-ultra-he.rules
+          test -f /usr/share/applications/ultra-he.desktop
+          test -f /usr/share/icons/hicolor/scalable/apps/ultra-he.svg
           # The app opens these itself, so only the declared packages bring them.
           for library in X11.so.6 X11-xcb.so.1 Xcursor.so.1 Xi.so.6 Xrender.so.1 \
             xcb.so.1 xkbcommon.so.0 xkbcommon-x11.so.0 wayland-client.so.0 \
@@ -194,23 +194,23 @@ jobs:
             ldconfig -p | grep -F "lib$library "
             rpm -qpR "$rpm" | grep -F "lib$library()(64bit)"
           done
-          test "$(hekit --version)" = "hekit $VERSION"
+          test "$(ultra-he --version)" = "ultra-he $VERSION"
 
           rpm -qpi "$rpm"
           rpm -qpR "$rpm" | grep -E '(^| )udev( |$)'
-          rpm -qpl "$rpm" | grep -qx /usr/lib/udev/rules.d/70-hekit.rules
-          rpm -qpl "$rpm" | grep -qx /usr/share/applications/hekit.desktop
-          rpm -qpl "$rpm" | grep -qx /usr/share/icons/hicolor/scalable/apps/hekit.svg
-          rpm -qpl "$rpm" | grep -qx /usr/bin/hekit
+          rpm -qpl "$rpm" | grep -qx /usr/lib/udev/rules.d/70-ultra-he.rules
+          rpm -qpl "$rpm" | grep -qx /usr/share/applications/ultra-he.desktop
+          rpm -qpl "$rpm" | grep -qx /usr/share/icons/hicolor/scalable/apps/ultra-he.svg
+          rpm -qpl "$rpm" | grep -qx /usr/bin/ultra-he
 
           cd "$RUNNER_TEMP"
           rm -rf -- "$RUNNER_TEMP/squashfs-root"
           "$GITHUB_WORKSPACE/$appimage" --appimage-extract > /dev/null
           test -x squashfs-root/AppRun
-          test -f squashfs-root/hekit.desktop
-          test -f squashfs-root/hekit.svg
-          test -f squashfs-root/usr/lib/udev/rules.d/70-hekit.rules
-          test "$(squashfs-root/AppRun --version)" = "hekit $VERSION"
+          test -f squashfs-root/ultra-he.desktop
+          test -f squashfs-root/ultra-he.svg
+          test -f squashfs-root/usr/lib/udev/rules.d/70-ultra-he.rules
+          test "$(squashfs-root/AppRun --version)" = "ultra-he $VERSION"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -87,7 +87,7 @@ pub enum Switch {
     /// El que el teclado traía.
     Factory,
     Axis(u8),
-    /// Para el teclado es un Jade Pro; hekit recuerda aparte que recorre menos.
+    /// Para el teclado es un Jade Pro; Ultra HE recuerda aparte que recorre menos.
     JadeUltra,
 }
 

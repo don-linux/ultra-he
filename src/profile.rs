@@ -1,4 +1,4 @@
-//! Los archivos que hekit abre: el suyo, que sirve de perfil y de respaldo, y los perfiles
+//! Los archivos que Ultra HE abre: el suyo, que sirve de perfil y de respaldo, y los perfiles
 //! que exporta el driver web de AULA. Ver `docs/PROFILES.md`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,7 +13,7 @@ use crate::model::{
     without_factory_fn,
 };
 
-const FORMAT: &str = "hekit";
+const FORMAT: &str = "ultra-he";
 const VERSION: u32 = 3;
 /// Los `productId` de hec: el del teclado y el de su receptor.
 const PRODUCTS: [u64; 2] = [0x80A2, 0xFEFE];
@@ -33,7 +33,7 @@ struct File {
     version: u32,
     #[serde(default)]
     firmware: String,
-    /// Para leerlo una persona. hekit lo escribe y no lo mira.
+    /// Para leerlo una persona. Ultra HE lo escribe y no lo mira.
     #[serde(default, skip_deserializing)]
     summary: Vec<String>,
     #[serde(default)]
@@ -140,7 +140,7 @@ pub fn parse(text: &str) -> Result<Profile> {
     match value.get("format").and_then(Value::as_str) {
         Some(FORMAT) => from_file(value),
         Some("mini60-config" | "hekit-backup") => Err(invalid(
-            "Este archivo es de hekit 1. hekit 2 abre los suyos y los del driver web.",
+            "Este archivo es de la versión 1, que se llamaba hekit. Ultra HE solo abre los suyos y los del driver web.",
         )),
         Some(_) => Err(invalid("Este archivo no es un perfil del MINI 60 HE PRO.")),
         None => from_hec(&value),
@@ -152,7 +152,7 @@ fn from_file(value: Value) -> Result<Profile> {
         .map_err(|error| invalid(format!("Al perfil le falta algo o está dañado: {error}.")))?;
     if file.version != VERSION {
         return Err(invalid(format!(
-            "El perfil es de la versión {} y este hekit abre la {VERSION}.",
+            "El perfil es de la versión {} y este programa abre la {VERSION}.",
             file.version
         )));
     }

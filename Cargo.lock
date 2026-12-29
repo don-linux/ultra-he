@@ -983,19 +983,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "hekit"
-version = "2.0.0"
-dependencies = [
- "eframe",
- "egui_kittest",
- "hidapi",
- "resvg",
- "rfd",
- "serde",
- "serde_json",
-]
-
-[[package]]
 name = "hermit-abi"
 version = "0.3.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2587,6 +2574,19 @@ dependencies = [
  "libc",
  "libudev-sys",
  "pkg-config",
+]
+
+[[package]]
+name = "ultra-he"
+version = "2.0.0"
+dependencies = [
+ "eframe",
+ "egui_kittest",
+ "hidapi",
+ "resvg",
+ "rfd",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

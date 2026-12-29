@@ -2,12 +2,12 @@ use std::assert_matches;
 use std::collections::BTreeSet;
 use std::fs;
 
-use hekit::device::{self, Link};
-use hekit::error::Error;
-use hekit::model::{Action, Config, Input, Layer, MacroEvent, Table};
-use hekit::profile::{self, Profile};
-use hekit::storage;
 use serde_json::{Value, json};
+use ultra_he::device::{self, Link};
+use ultra_he::error::Error;
+use ultra_he::model::{Action, Config, Input, Layer, MacroEvent, Table};
+use ultra_he::profile::{self, Profile};
+use ultra_he::storage;
 
 use crate::fake::Fake;
 
@@ -29,7 +29,7 @@ fn hec(extra: &Value) -> Value {
     file
 }
 
-fn import(extra: &Value) -> hekit::Result<Config> {
+fn import(extra: &Value) -> ultra_he::Result<Config> {
     profile::parse(&hec(extra).to_string()).map(|profile| opened(&profile))
 }
 
@@ -57,18 +57,18 @@ fn a_profile_brings_back_every_byte() {
 #[test]
 fn a_file_that_would_harm_the_keyboard_is_refused() {
     let table = |name: &str, hex: &str| {
-        json!({"format": "hekit", "version": 3, "tables": {name: hex}}).to_string()
+        json!({"format": "ultra-he", "version": 3, "tables": {name: hex}}).to_string()
     };
     for (case, text) in [
         ("no es JSON", "{".to_owned()),
         ("no es un perfil", "{}".to_owned()),
         (
-            "hekit 1",
+            "hekit",
             json!({"format": "mini60-config", "version": 2}).to_string(),
         ),
         (
             "versión futura",
-            json!({"format": "hekit", "version": 4, "tables": {}}).to_string(),
+            json!({"format": "ultra-he", "version": 4, "tables": {}}).to_string(),
         ),
         ("medio byte", table("keys", "123")),
         ("no es hexadecimal", table("keys", "zz")),
@@ -138,7 +138,7 @@ fn a_web_driver_profile_is_corrected_on_the_way_in() {
 
 #[test]
 fn a_backup_is_not_repeated_until_something_changes() {
-    let folder = std::env::temp_dir().join(format!("hekit-test-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("ultra-he-test-{}", std::process::id()));
     let mut now = device::read(&mut Fake::new(Link::Cable).keyboard(), &mut |_| {}).unwrap();
     let count = || fs::read_dir(&folder).unwrap().count();
     storage::save_backup(&folder, &now, &[].into()).unwrap();

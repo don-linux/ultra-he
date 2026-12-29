@@ -1,7 +1,7 @@
 use std::assert_matches;
 
-use hekit::Error;
-use hekit::model::{
+use ultra_he::Error;
+use ultra_he::model::{
     Action, Config, Dks, DksAction, Input, Layer, MACRO_BYTES, MacroEvent, MouseButton, Repeat,
     Socd, Stage, Switch, Table, factory_switch, key, keys, palette,
 };
@@ -58,7 +58,7 @@ fn every_action_has_the_bytes_the_firmware_expects() {
 }
 
 #[test]
-fn bytes_hekit_does_not_know_are_kept() {
+fn unknown_bytes_are_kept() {
     for kind in 0..=255 {
         for rest in [[0, 0, 0], [1, 2, 3], [255, 255, 255], [3, 0, 9]] {
             let raw = [kind, rest[0], rest[1], rest[2]];

@@ -1,9 +1,9 @@
 use std::assert_matches;
 use std::time::Duration;
 
-use hekit::device::{self, Frame, Link, Snapshot, Travel};
-use hekit::model::{Action, Config, Edits, Input, Layer, Light, MacroEvent, Repeat, Table, key};
-use hekit::{Error, Result};
+use ultra_he::device::{self, Frame, Link, Snapshot, Travel};
+use ultra_he::model::{Action, Config, Edits, Input, Layer, Light, MacroEvent, Repeat, Table, key};
+use ultra_he::{Error, Result};
 
 use crate::fake::{ACTUATION, FN, Fake, KEYS, LIGHT, factory};
 

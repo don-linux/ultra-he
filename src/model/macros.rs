@@ -29,7 +29,7 @@ pub enum Input {
     /// Máscara de botones.
     Mouse(u8),
     Wheel(i8),
-    /// Un paso que hekit no reconoce: tipo y código.
+    /// Un paso que Ultra HE no reconoce: tipo y código.
     Other(u8, u8),
 }
 

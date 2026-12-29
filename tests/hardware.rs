@@ -4,14 +4,14 @@
 
 use std::time::Instant;
 
-use hekit::device::{self, Hidraw, Keyboard};
-use hekit::model::{Action, Config, Edits, Input, Layer, MacroEvent, Table};
+use ultra_he::device::{self, Hidraw, Keyboard};
+use ultra_he::model::{Action, Config, Edits, Input, Layer, MacroEvent, Table};
 
 fn read(keyboard: &mut Keyboard<Hidraw>) -> Config {
     device::read(keyboard, &mut |_| {}).unwrap().config
 }
 
-fn write(keyboard: &mut Keyboard<Hidraw>, wanted: &Config) -> hekit::Result<()> {
+fn write(keyboard: &mut Keyboard<Hidraw>, wanted: &Config) -> ultra_he::Result<()> {
     let edits = Edits::between(&read(keyboard), wanted);
     let start = Instant::now();
     let result = device::write(keyboard, &edits, |_| Ok(()), &mut |_| {});
