@@ -5,7 +5,7 @@ use ultra_he::device::{self, Frame, Link, Snapshot, Travel};
 use ultra_he::model::{Action, Config, Edits, Input, Layer, Light, MacroEvent, Repeat, Table, key};
 use ultra_he::{Error, Result};
 
-use crate::fake::{ACTUATION, FN, Fake, KEYS, LIGHT, factory};
+use crate::fake::{ACTUATION, FN, Fake, KEYS, LIGHT, MACROS, factory};
 
 const LINKS: [Link; 2] = [Link::Cable, Link::Receiver];
 
@@ -305,4 +305,48 @@ fn a_travel_report_is_read_and_others_are_ignored() {
     report[1] = 0xFC;
     assert_eq!(Travel::parse(&report), None);
     assert_eq!(Travel::parse(&[0x55, 0xFB]), None);
+}
+
+/// La ventana lee solo las macros que hay. Lo que quedó detrás de otras más largas no se ve,
+/// pero tampoco puede colarse en las que se escriban después.
+#[test]
+fn only_the_macros_in_use_are_read_and_leftovers_do_no_harm() {
+    let step = |code| MacroEvent {
+        wait: 0,
+        input: Input::Key(code),
+        down: false,
+    };
+    let (index, table) = (400, Table::Macros.size());
+    for (macros, used) in [
+        (vec![], index),
+        (vec![vec![step(4)]], index + 8),
+        (
+            vec![vec![step(4); 30], vec![], vec![step(5); 9]],
+            index + 164,
+        ),
+    ] {
+        let mut fake = Fake::new(Link::Cable);
+        write(&mut fake, |config| config.set_macros(&macros).unwrap()).unwrap();
+        fake.flash[MACROS + used..MACROS + table].fill(0xEE);
+        fake.seen.clear();
+
+        let shown = device::read_used(&mut fake.keyboard(), &mut |_| {}).unwrap();
+        let asked = fake.seen.iter().filter(|(command, ..)| *command == 0x15);
+        assert_eq!(asked.map(|(.., len)| len).sum::<usize>(), used);
+        let mut whole = read(&mut fake).config;
+        assert_eq!(shown.config.macros(), whole.macros());
+
+        let longer = vec![vec![step(6); 200]];
+        let mut wanted = shown.config.clone();
+        wanted.set_macros(&longer).unwrap();
+        let edits = Edits::between(&shown.config, &wanted);
+        device::write(&mut fake.keyboard(), &edits, |_| Ok(()), &mut |_| {}).unwrap();
+        whole.set_macros(&longer).unwrap();
+        assert_eq!(read(&mut fake).config, whole);
+    }
+
+    // Un índice dañado no lleva a pedir nada fuera de la tabla.
+    let mut fake = Fake::new(Link::Cable);
+    fake.flash[MACROS..MACROS + 4].fill(0xFF);
+    device::read_used(&mut fake.keyboard(), &mut |_| {}).unwrap();
 }

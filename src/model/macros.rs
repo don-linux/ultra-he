@@ -69,11 +69,31 @@ pub fn macro_bytes(macros: &[Macro]) -> usize {
         .sum()
 }
 
-fn body(image: &[u8], slot: usize) -> Option<Macro> {
+/// Dónde empieza la macro de una ranura, si tiene.
+fn start(image: &[u8], slot: usize) -> Option<usize> {
     let offset = u32::from_le_bytes(*image.get(slot * 4..)?.first_chunk()?);
-    let start = usize::try_from(offset).ok().filter(|at| *at >= INDEX)?;
+    usize::try_from(offset).ok().filter(|at| *at >= INDEX)
+}
+
+/// Lo que ocupan los pasos de la macro que empieza en `start`.
+fn length(image: &[u8], start: usize) -> Option<usize> {
     let half = u16::from_le_bytes(*image.get(start..)?.first_chunk()?);
-    let events = image.get(start + HEADER..start + HEADER + usize::from(half) * 2)?;
+    Some(usize::from(half) * 2)
+}
+
+/// Hasta dónde hay que leer la tabla para tener todas las macros, según lo leído hasta
+/// ahora: primero el índice, luego hasta el largo de la última y por fin sus pasos.
+pub fn macros_end(image: &[u8]) -> usize {
+    (0..MACROS)
+        .filter_map(|slot| start(image, slot))
+        .map(|start| start + HEADER + length(image, start).unwrap_or_default())
+        .fold(INDEX, usize::max)
+        .min(Table::Macros.size())
+}
+
+fn body(image: &[u8], slot: usize) -> Option<Macro> {
+    let start = start(image, slot)? + HEADER;
+    let events = image.get(start..start + length(image, start - HEADER)?)?;
     Some(
         events
             .as_chunks()

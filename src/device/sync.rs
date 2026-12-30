@@ -5,7 +5,7 @@ use std::ops::Range;
 use super::frame::payload;
 use super::{Keyboard, Link, Transport};
 use crate::error::{Error, Result};
-use crate::model::{Config, Edits, Identity, Light, Table, without_factory_fn};
+use crate::model::{Config, Edits, Identity, Light, Table, macros_end, without_factory_fn};
 
 /// Lo que había en el teclado al leerlo.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,19 +20,41 @@ const PAGE: usize = 512;
 
 fn read_config<T: Transport>(
     keyboard: &mut Keyboard<T>,
+    whole: bool,
     progress: &mut dyn FnMut(f32),
 ) -> Result<Config> {
     let total: usize = Table::ALL.iter().map(|table| table.size()).sum();
     let mut config = Config::default();
     let mut done = 0;
     for table in Table::ALL {
-        let bytes = read_table(keyboard, table, 0..table.size(), &mut |read| {
-            progress((done + read) as f32 / total as f32);
-        })?;
+        let step = &mut |read| progress((done + read) as f32 / total as f32);
+        let bytes = if table == Table::Macros && !whole {
+            read_macros(keyboard, step)?
+        } else {
+            read_table(keyboard, table, 0..table.size(), step)?
+        };
         config.put(table, 0, &bytes)?;
         done += table.size();
     }
     Ok(config)
+}
+
+/// La tabla de macros, con ceros detrás de la última.
+fn read_macros<T: Transport>(
+    keyboard: &mut Keyboard<T>,
+    progress: &mut dyn FnMut(usize),
+) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    loop {
+        let range = bytes.len()..macros_end(&bytes);
+        if range.is_empty() {
+            break;
+        }
+        let step = &mut |read| progress(range.start + read);
+        bytes.extend(keyboard.read_range(Table::Macros, range.clone(), step)?);
+    }
+    bytes.resize(Table::Macros.size(), 0);
+    Ok(bytes)
 }
 
 /// Lee un tramo y lo deja como lo guarda [`Config`].
@@ -57,15 +79,34 @@ fn read_table<T: Transport>(
     Ok(bytes)
 }
 
-pub fn read<T: Transport>(
+fn snapshot<T: Transport>(
     keyboard: &mut Keyboard<T>,
+    whole: bool,
     progress: &mut dyn FnMut(f32),
 ) -> Result<Snapshot> {
     Ok(Snapshot {
         link: keyboard.link(),
         identity: keyboard.identity()?,
-        config: read_config(keyboard, progress)?,
+        config: read_config(keyboard, whole, progress)?,
     })
+}
+
+/// Lee todas las tablas enteras.
+pub fn read<T: Transport>(
+    keyboard: &mut Keyboard<T>,
+    progress: &mut dyn FnMut(f32),
+) -> Result<Snapshot> {
+    snapshot(keyboard, true, progress)
+}
+
+/// Lee lo que enseña la ventana. Más de la mitad de [`read`] es la tabla de macros, casi
+/// siempre vacía: de ella pide solo lo que ocupan. Lo que quede detrás sale a ceros, así que
+/// no sirve para el respaldo ni para decidir qué escribir; [`write`] lee todo.
+pub fn read_used<T: Transport>(
+    keyboard: &mut Keyboard<T>,
+    progress: &mut dyn FnMut(f32),
+) -> Result<Snapshot> {
+    snapshot(keyboard, false, progress)
 }
 
 /// Aplica `edits` a lo que el teclado tenga ahora mismo y comprueba que quedó guardado.

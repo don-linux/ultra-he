@@ -12,7 +12,7 @@ use crate::model::{Identity, Table};
 
 pub use frame::{Frame, Travel};
 pub use hidraw::{Hidraw, find};
-pub use sync::{Snapshot, read, write};
+pub use sync::{Snapshot, read, read_used, write};
 
 const IDENTITY_LEN: usize = 56;
 const ATTEMPTS: usize = 3;
