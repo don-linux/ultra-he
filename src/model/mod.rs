@@ -22,7 +22,7 @@ pub use edits::Edits;
 pub use keycode::{hid_name, modifier_bit};
 pub use layout::{COLUMNS, FN_KEY, Key, ROWS, factory_action, key, keys, without_factory_fn};
 pub use light::{EFFECTS, Light, PER_KEY, effect_name};
-pub use macros::{Input, MACRO_BYTES, MACROS, Macro, MacroEvent, macro_bytes};
+pub use macros::{Input, MACRO_BYTES, MACROS, Macro, MacroEvent, macro_bytes, macros_end};
 pub use settings::{MAX_DEAD_ZONE, RATES, Settings};
 
 /// Una tabla del teclado. `size` es el límite que ninguna lectura ni escritura pasa.

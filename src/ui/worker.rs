@@ -117,8 +117,8 @@ fn work<F, O, T>(
         let progress = &mut |part| tell(Notice::Progress(part));
         match inbox.recv_timeout(LOOK) {
             Ok(Job::Read) => {
-                let read =
-                    open(source).and_then(|mut keyboard| device::read(&mut keyboard, progress));
+                let read = open(source)
+                    .and_then(|mut keyboard| device::read_used(&mut keyboard, progress));
                 tell(Notice::Read(read));
             }
             Ok(Job::Write { edits, jade_ultra }) => {

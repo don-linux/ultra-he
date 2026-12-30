@@ -11,8 +11,11 @@ publish = false
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 hidapi = { version = "2.6.7", default-features = false, features = ["linux-native"] }
-eframe = { version = "=0.38.1", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+# Sin `default_fonts`: la letra es Ubuntu Sans, y las dos de egui no se usarían.
+eframe = { version = "=0.38.1", default-features = false, features = ["glow", "wayland", "x11"] }
 rfd = "0.18"
+# Pide y suelta memoria más rápido que glibc. Lo medido está en docs/PERFORMANCE.md.
+mimalloc = "3.7.3"
 
 [dev-dependencies]
 egui_kittest = "=0.38.1"
@@ -20,7 +23,14 @@ egui_kittest = "=0.38.1"
 [build-dependencies]
 resvg = { version = "0.51", default-features = false }
 
-# Sin rutas de la máquina que compila, y optimizado como una sola pieza.
+# Sin optimizar, egui tarda 7 ms en dibujar un cuadro con `cargo run`; así, 1 ms. La primera
+# compilación tarda más.
+[profile.dev.package."*"]
+opt-level = 1
+
+# Sin rutas de la máquina que compila, y optimizado como una sola pieza. Sin `panic = "abort"`:
+# si algo falla durante una calibración, al deshacerse se le dice al teclado que termine. Con
+# `abort` no pasaría, y se quedaría sin escribir.
 [profile.release]
 trim-paths = "object"
 lto = "fat"

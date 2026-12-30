@@ -32,6 +32,9 @@ fn main() {
     println!("cargo::rerun-if-changed={APP_ICON}");
     println!("cargo::rerun-if-changed={ICONS}");
     println!("cargo::rerun-if-changed=build.rs");
+    // Las direcciones que se corrigen al cargar el programa, en formato compacto: 200 KB menos.
+    // Lo entiende glibc desde la 2.36.
+    println!("cargo::rustc-link-arg-bins=-Wl,-z,pack-relative-relocs");
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("OUT_DIR"));
 
     let png = render(&load(Path::new(APP_ICON)), 256)

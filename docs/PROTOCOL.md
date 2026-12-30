@@ -42,6 +42,10 @@ La petición empieza por `AA` y la respuesta por `55`. El firmware copia la peti
 
 Una escritura fuera de rango puede inutilizar el teclado. En Ultra HE, `device::frame` es el único sitio que arma tramas y rechaza cualquier rango que no quepa en su tabla.
 
+### Coste de cada lectura
+
+El teclado tarda unos 3.7 ms en contestar cada petición (T). No es el USB, que pregunta cada 0.125 ms. Leerlo entero por cable son 155 peticiones y 620 ms, y 83 son de la tabla de macros. La ventana pide de ella solo lo ocupado (`device::read_used`). Escribir y `--dump` la leen entera: el respaldo y la comparación necesitan todo lo que haya.
+
 ### Coste de cada escritura
 
 Por cada trama de escritura, el firmware lee la página de flash de 512 bytes, la borra y la vuelve a grabar (F). Tarda unos 17 ms (T). hec reenvía la tabla entera al cambiar una sola tecla: diez borrados de la misma página. Ultra HE manda solo los bytes que cambian.
