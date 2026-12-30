@@ -15,7 +15,7 @@ eframe y egui 0.38 con OpenGL. Seis páginas que comparten el dibujo del teclado
 
 ## Letra
 
-Ubuntu Sans va incluida (`assets/fonts/`, con su licencia). 14 puntos para todo, 11 para lo secundario. `subpixel_binning` está apagado: egui colocaría cada letra en fracciones de píxel y, al 100 %, unas quedarían borrosas y otras no.
+Ubuntu Sans va incluida (`assets/fonts/`, con su licencia) y es la única: eframe se compila sin `default_fonts`. 14 puntos para todo, 11 para lo secundario. `subpixel_binning` está apagado: egui colocaría cada letra en fracciones de píxel y, al 100 %, unas quedarían borrosas y otras no.
 
 ## Iconos
 

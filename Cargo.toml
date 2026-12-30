@@ -11,7 +11,8 @@ publish = false
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 hidapi = { version = "2.6.7", default-features = false, features = ["linux-native"] }
-eframe = { version = "=0.38.1", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
+# Sin `default_fonts`: la letra es Ubuntu Sans, y las dos de egui no se usarían.
+eframe = { version = "=0.38.1", default-features = false, features = ["glow", "wayland", "x11"] }
 rfd = "0.18"
 
 [dev-dependencies]

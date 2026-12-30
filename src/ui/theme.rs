@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use eframe::egui::{
-    self, Color32, Context, CornerRadius, FontData, FontDefinitions, FontFamily, Margin, Stroke,
-    TextStyle, Vec2, Visuals,
+    self, Color32, Context, CornerRadius, FontData, FontDefinitions, Margin, Stroke, TextStyle,
+    Vec2, Visuals,
 };
 
 /// Fondo de la ventana.
@@ -59,17 +59,17 @@ pub fn apply(ctx: &Context) {
     });
 }
 
-/// Ubuntu Sans, y detrás las de egui para lo que le falte.
+/// Solo Ubuntu Sans: tiene todo lo que escribe la ventana. Las letras de egui no se incluyen.
 fn fonts() -> FontDefinitions {
     const UI: &str = "ubuntu-sans";
-    let mut fonts = FontDefinitions::default();
+    let mut fonts = FontDefinitions::empty();
     let face = FontData::from_static(include_bytes!(
         "../../assets/fonts/ubuntu-sans/UbuntuSans-Regular.ttf"
     ));
     fonts.font_data.insert(UI.to_owned(), Arc::new(face));
-    let faces = fonts.families.entry(FontFamily::Proportional).or_default();
-    faces.retain(|face| face != "Ubuntu-Light");
-    faces.insert(0, UI.to_owned());
+    for faces in fonts.families.values_mut() {
+        faces.push(UI.to_owned());
+    }
     fonts
 }
 
