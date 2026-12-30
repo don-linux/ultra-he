@@ -18,6 +18,7 @@ Configurador de escritorio del teclado **AULA MINI 60 HE PRO**. Sustituye en loc
 | La ventana, los iconos o la letra | [docs/UI.md](docs/UI.md) |
 | Tests | [docs/TESTING.md](docs/TESTING.md) |
 | `.deb`, `.rpm`, AppImage, regla udev o CI | [docs/PACKAGING.md](docs/PACKAGING.md) |
+| Velocidad, memoria o tamaño del binario | [docs/PERFORMANCE.md](docs/PERFORMANCE.md) |
 | Un release | [docs/HOW-TO-CHANGELOG.md](docs/HOW-TO-CHANGELOG.md) |
 
 `README.md` es para quien usa el programa: sin detalles técnicos.
