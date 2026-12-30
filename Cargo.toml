@@ -23,7 +23,14 @@ egui_kittest = "=0.38.1"
 [build-dependencies]
 resvg = { version = "0.51", default-features = false }
 
-# Sin rutas de la máquina que compila, y optimizado como una sola pieza.
+# Sin optimizar, egui tarda 7 ms en dibujar un cuadro con `cargo run`; así, 1 ms. La primera
+# compilación tarda más.
+[profile.dev.package."*"]
+opt-level = 1
+
+# Sin rutas de la máquina que compila, y optimizado como una sola pieza. Sin `panic = "abort"`:
+# si algo falla durante una calibración, al deshacerse se le dice al teclado que termine. Con
+# `abort` no pasaría, y se quedaría sin escribir.
 [profile.release]
 trim-paths = "object"
 lto = "fat"
