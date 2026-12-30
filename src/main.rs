@@ -3,6 +3,9 @@ use std::process::ExitCode;
 use ultra_he::device::{self, Keyboard};
 use ultra_he::storage::Folders;
 
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 const HELP: &str = "\
 Ultra HE: configurador del teclado AULA MINI 60 HE PRO
 
